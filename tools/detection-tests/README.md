@@ -49,3 +49,4 @@ Known test-harness gotcha: `G.pops` keeps only the last 6 pop-ups, so counting p
 use the detection report (`G.diag`) instead.
 | `test_bends.py` | v1.146: bend steps must really be bent. Synthetic recording from a real 'Bends and vibrato' report (step times): unbent must credit 0 bend steps, bent 8/8 | `cd tools/lab-tests; /tmp/withsrv.sh python3 ../detection-tests/test_bends.py REPORT.txt` (needs basic-pitch + `replay_run.py`) |
 | `test_vibrato.py` | v1.147: report-only vibrato line. Synthetic bends with 30 cents vibrato must read 'vibrato N cents', steady ones 'no vibrato heard' | `cd tools/lab-tests; /tmp/withsrv.sh python3 ../detection-tests/test_vibrato.py REPORT.txt` |
+| `test_export.py` | v1.152: My Songs ⤓ export. Tab / chord sheet / MIDI / copy for a tab song, a chord song, a song with versions and an empty one, with navigator.share stubbed; checks the file names, contents and that the dialog fits a 390x844 phone. Run through `/tmp/withsrv.sh`. |

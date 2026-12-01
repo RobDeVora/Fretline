@@ -2352,7 +2352,7 @@ function renderList(){
       if(!list.length)h+=`<div class="note-txt">No songs match. Try another filter or search.</div>`;
       for(const d of list){const base=d.kind==='rec'?'From a recording':d.kind==='tab'?'Tab':d.kind==='gen'?'Generated':d.kind==='file'?(d.fmt||'File'):'Chords';
         const sub=base+(d.kind==='rec'?' · ♩ '+Math.round(d.bpm):'')+(pl[d.id]?' · played '+agoText(pl[d.id]):'');
-        const extra=(myView.sel?`<input type="checkbox" class="pk" data-pk="${esc(d.id)}"${myView.picked.has(d.id)?' checked':''}>`:`<button class="pin${pins.includes(d.id)?' on':''}" data-pin="${esc(d.id)}" aria-label="Pin to top">${pins.includes(d.id)?'★':'☆'}</button><button class="del" data-del="${esc(d.id)}">✕</button>`)+(d.link&&!myView.sel?`<button class="lstn" data-spot="${esc(d.id)}" aria-label="Listen on Spotify" title="Listen on Spotify">🎧</button>`:'');
+        const extra=(myView.sel?`<input type="checkbox" class="pk" data-pk="${esc(d.id)}"${myView.picked.has(d.id)?' checked':''}>`:`<button class="pin${pins.includes(d.id)?' on':''}" data-pin="${esc(d.id)}" aria-label="Pin to top">${pins.includes(d.id)?'★':'☆'}</button><button class="del" data-del="${esc(d.id)}">✕</button>`)+(!myView.sel?`<button class="lstn" data-exp1="${esc(d.id)}" aria-label="Export tab, chords or MIDI" title="Export tab, chords or MIDI">⤓</button>`:'')+(d.link&&!myView.sel?`<button class="lstn" data-spot="${esc(d.id)}" aria-label="Listen on Spotify" title="Listen on Spotify">🎧</button>`:'');
         h+=itemHTML({...d,cat:'mine',sub},d.kind==='rec'?'🎙':d.kind==='tab'?'T':d.kind==='gen'?'G':d.kind==='file'?'F':'♪',extra);}
     }
   }else{
@@ -2365,6 +2365,7 @@ function renderList(){
     if(myView.sel&&curCat==='mine'){const c=el.querySelector('.pk');if(c){c.checked=!c.checked;c.onchange();}return;}
     const id=el.dataset.id;const def=LIB.find(x=>x.id===id)||mySongs.find(x=>x.id===id);if(def){if(def.parts&&def.parts.length>1&&def.kind!=='rec')pickPart(def,()=>openSong(def));else openSong(def);}
   });
+  L.querySelectorAll('[data-exp1]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();expOpen(b.dataset.exp1);});
   L.querySelectorAll('[data-spot]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const d=mySongs.find(x=>x.id===b.dataset.spot);if(d&&d.link)window.open(d.link,'_blank');});
   L.querySelectorAll('.item[data-gen]').forEach(el=>el.onclick=()=>{quickGen(el.dataset.gen);});
   L.querySelectorAll('.item[data-lesson]').forEach(el=>el.onclick=()=>openLesson(findLesson(el.dataset.lesson)));
@@ -4598,6 +4599,69 @@ async function sfRun(force){
   if(sfAgain){sfAgain=false;sfSoon(300);}
 }
 function sfStatus(w,g,b){const el=$('#sFilesMsg');if(!el)return;el.textContent=b?'Could not save everything: '+sfLast:(w||g)?('Saved '+w+' song'+(w===1?'':'s')+(g?', removed '+g+' folder'+(g===1?'':'s'):'')+'.'+(sfWhere?' Last one: '+sfWhere:'')):'Everything is up to date.'+(sfWhere?' Last file: '+sfWhere:'');}
+
+/* v1.152: export a saved song from My Songs: ASCII tab (.txt), chord sheet (.cho, ChordPro) and MIDI (.mid), one set per version.
+   Delivery: the share sheet (phone browser), the native share sheet (the app), or a plain download (desktop); text can also be copied. */
+function expEvents(def){const b=buildSong(def);return b&&b.events||[];}
+function expVersions(def){const out=[];
+  if(def.parts&&def.parts.length>1)def.parts.forEach(p=>{if(p.events&&p.events.length)out.push({label:def.kind==='rec'?verName(p.label||'version'):(p.label||'part'),events:p.events});});
+  else{const ev=expEvents(def);if(ev.length)out.push({label:'',events:ev});}
+  return out;}
+function expChordName(e){return typeof e.chord==='string'&&e.chord?e.chord:(typeof e.label==='string'&&e.strum&&e.label?e.label:'');}
+function expTab(ev,bpb,title,bpm){
+  const B=bpb||4,names=[0,1,2,3,4,5].map(i=>String(STRING_LABELS[i]||'').replace('♯','#').replace('♭','b').slice(0,2)||'?');
+  const rows=['','','','','',''];let chl='';const lines=[];let lastBar=-1,prevT=0,first=true;
+  const flush=()=>{if(!rows[0].length)return;lines.push(('   '+chl).replace(/\s+$/,''));for(let r=5;r>=0;r--)lines.push(names[r].padEnd(2)+'|'+rows[r]+'|');lines.push('');rows.fill('');chl='';first=true;};
+  for(const e of ev){const ns=(e.notes&&e.notes.length?e.notes:e.snotes)||[];if(!ns.length)continue;
+    const bar=Math.floor((e.t+1e-6)/B);
+    if(!first&&lastBar>=0&&bar!==lastBar){for(let r=0;r<6;r++)rows[r]+='|';chl+=' ';}
+    lastBar=bar;
+    if(!first){const gap=Math.max(1,Math.min(6,Math.round((e.t-prevT)*3)));for(let r=0;r<6;r++)rows[r]+='-'.repeat(gap);chl+=' '.repeat(gap);}
+    const w=Math.max(...ns.map(n=>String(n.f).length)),nm=expChordName(e);
+    chl+=nm.padEnd(w,' ');if(nm.length>w){const extra=nm.length-w;for(let r=0;r<6;r++)rows[r]+='-'.repeat(extra);}
+    for(let r=0;r<6;r++){const n=ns.find(x=>x.s===r);rows[r]+=(n?String(n.f):'-').padEnd(Math.max(w,nm.length),'-');}
+    prevT=e.t;first=false;
+    if(rows[0].length>=56)flush();}
+  flush();
+  return '# '+title+(bpm?' ('+Math.round(bpm)+' BPM)':'')+'\n# Exported from Fretline. Lines top to bottom: high string to low ('+names.slice().reverse().join(' ')+')\n\n'+lines.join('\n').trimEnd()+'\n';}
+function expChords(ev,bpb,title,bpm){
+  const bars=[];let any=false;
+  for(const e of ev){const n=expChordName(e);if(!n)continue;any=true;const b=Math.floor((e.t+1e-6)/(bpb||4));(bars[b]=bars[b]||[]);if(bars[b][bars[b].length-1]!==n)bars[b].push(n);}
+  if(!any)return '';
+  const out=['{title: '+title+'}','{tempo: '+Math.round(bpm||90)+'}','{comment: Exported from Fretline}',''];
+  let line=[],prev='';for(let b=0;b<bars.length;b++){const c=bars[b];const txt=c&&c.length?c.map(x=>'['+x+']').join(' '):'%';line.push('| '+txt+' ');if(line.length===4){out.push(line.join('')+'|');line=[];}}
+  if(line.length)out.push(line.join('')+'|');
+  return out.join('\n')+'\n';}
+function expDeliver(name,mime,data){ /* data: string or Uint8Array -> 'shared' | 'saved:<path>' | 'downloaded' | 'none' */
+  const blob=new Blob([data],{type:mime});
+  try{const f=new File([blob],name,{type:mime});if(navigator.canShare&&navigator.canShare({files:[f]}))return navigator.share({files:[f],title:name}).then(()=>'shared').catch(e=>(e&&e.name==='AbortError')?'cancelled':'none');}catch(e){}
+  if(IS_APP){const P=sfPlug();
+    const b64=()=>new Promise(res=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>res('');r.readAsDataURL(blob);});
+    if(P&&P.shareFile)return b64().then(b=>b?P.shareFile({name,b64:b,mime}).then(()=>'shared').catch(()=>'none'):'none');
+    return Promise.resolve('none');}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);return Promise.resolve('downloaded');}catch(e){return Promise.resolve('none');}}
+function expOpen(id){const def=mySongs.find(x=>x.id===id);if(!def)return;
+  let vs;try{vs=expVersions(def);}catch(e){vs=[];}
+  if(!vs.length){showMsg('Nothing to export','<p>This song has no notes or chords yet.</p>');return;}
+  const bpm=def.bpm||90,bpb=def.bpb||4,base=sfSeg(def.title);const items=[];
+  let h='<p class="small" style="margin-top:0">'+esc(def.title)+'. Tap a file to save or share it (Files, Drive, email, a tab editor…).</p>';
+  vs.forEach((v,vi)=>{const nm=base+(v.label?' - '+sfSeg(v.label):'');const hasN=v.events.some(e=>(e.notes&&e.notes.length)||(e.snotes&&e.snotes.length));
+    const chordTxt=expChords(v.events,bpb,def.title+(v.label?' - '+v.label:''),bpm);
+    h+='<div style="margin:10px 0 2px;font-weight:600">'+(v.label?esc(v.label):'Whole song')+'</div><div class="myTools" style="flex-wrap:wrap">';
+    const add=(lab,fn,nme,mime,mk)=>{const k=items.length;items.push({nme,mime,mk});h+='<button class="small" data-exp="'+k+'">'+lab+'</button>';};
+    if(hasN)add('Tab (.txt)',0,nm+' (tab).txt','text/plain',()=>expTab(v.events,bpb,def.title+(v.label?' - '+v.label:''),bpm));
+    if(chordTxt)add('Chords (.cho)',0,nm+' (chords).cho','text/plain',()=>chordTxt);
+    if(hasN)add('MIDI (.mid)',0,nm+'.mid','audio/midi',()=>sfMidi(v.events,bpm,bpb,def.title+(v.label?' - '+v.label:'')));
+    if(hasN||chordTxt)add('Copy text',0,'','copy',()=>chordTxt&&!hasN?chordTxt:expTab(v.events,bpb,def.title+(v.label?' - '+v.label:''),bpm));
+    h+='</div>';});
+  h+='<div class="small" id="expMsg" style="margin-top:10px;min-height:1.2em"></div>';
+  showMsg('Export a song',h);
+  $('#msgBody').querySelectorAll('[data-exp]').forEach(b=>b.onclick=async()=>{const it=items[+b.dataset.exp],m=$('#expMsg');
+    try{const data=it.mk();
+      if(it.mime==='copy'){try{await navigator.clipboard.writeText(data);m.textContent='Copied. Paste it into any notes app.';}catch(e){m.textContent='Could not copy on this phone. Use the file buttons instead.';}return;}
+      m.textContent='Working…';const r=await expDeliver(it.nme,it.mime,data);
+      m.textContent=r==='shared'?'Sent to the share sheet: choose where to save it.':r==='downloaded'?'Downloaded: '+it.nme:r==='cancelled'?'Cancelled.':'This phone could not share the file. Use Copy text, or install the newest app build.';
+    }catch(e){m.textContent='Could not export: '+(e&&e.message||e);}});}
 (function(){const set=store.set;store.set=function(k,v){set.call(store,k,v);if(k==='songs')sfSoon();};})();
 $('#sSaveFiles').onchange=e=>{settings.saveFiles=e.target.checked;saveSettings();if(e.target.checked)sfSoon(100);};
 $('#sFilesNow').onclick=()=>{$('#sFilesMsg').textContent='Saving…';sfRun(true);};
@@ -4616,7 +4680,7 @@ function applyRoute(r,quiet){if(!r||!r.route)return;const changed=outRoute&&r.ro
   if(changed&&!quiet)showHint((outRoute==='speaker'?'🔈':'🎧')+' Sound now on '+ROUTE_NAMES[outRoute]+(outName?' ('+outName+')':'')+' · sound delay '+(settings.soundDelay<0?'auto':settings.soundDelay+' ms'),4500);}
 (async()=>{try{const P=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NativeMic;if(!IS_APP||!P||!P.outputRoute)return;
   applyRoute(await P.outputRoute(),true);await P.addListener('route',r=>applyRoute(r));}catch(e){}})();
-const APP_VERSION='1.151';
+const APP_VERSION='1.152';
 if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol!=='file:'){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('#btnInstall').style.display='';});
