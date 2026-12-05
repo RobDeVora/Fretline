@@ -10,6 +10,8 @@ import os
 DATA=os.environ.get('DATA','synth')  # synth = the Midland tab played by a synth; tysk = a real Demucs guitar stem with the verified tab as truth
 if DATA=='tysk':
     sg=json.load(open('/tmp/tysk_full_song.json'));TR=[(sg['recEvT'][i],0.3,n['midi']) for i,e in enumerate(sg['events']) for n in e['notes']];AUD=os.environ.get('AUD','tysk_full_gtr.f32')
+elif DATA=='file':
+    TR=json.load(open(os.environ['TRUTH']));AUD=os.environ['AUD']
 else:
     TR=json.load(open('/tmp/score_truth.json'));AUD='score_gtr.f32'
 truth=[(t,d,m) for t,d,m in TR if t<SECS-1]
