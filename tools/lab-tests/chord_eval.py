@@ -44,5 +44,6 @@ if __name__=='__main__':
         p=parse(n)
         if p:est.append((a,b,p[0],p[1]))
     truth=truth_segments(truthf);T=60
+    print('  at offset 0: chord %.2f; best within ±1 s: %.2f'%(agree(est,truth,T,0)[0],max(agree(est,truth,T,o)[0] for o in np.arange(-1,1.01,0.1))))
     best=max(((agree(est,truth,T,o),o) for o in np.arange(-25,25,0.1)),key=lambda x:x[0][0]+0.2*x[0][1])
     print(tag,'Guitab chord model: chord(root+maj/min) %.2f, root %.2f over %d frames at offset %+.1f s; truth segs %d, est %d'%(best[0][0],best[0][1],best[0][2],best[1],len(truth),len(est)))
