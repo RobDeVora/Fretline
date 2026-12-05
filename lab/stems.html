@@ -260,6 +260,42 @@ function findBeats(mono22){const H=256,F=22050/H,n=Math.floor(mono22.length/H);c
   const L=best.L;let ph=0,bs=-1;for(let p=0;p<L;p+=0.5){let sc=0;for(let x=p;x<n;x+=L)sc+=d[Math.round(x)]||0;if(sc>bs){bs=sc;ph=p;}}
   let bar=0,bb=-1;for(let k=0;k<4;k++){let sc=0;for(let x=ph+k*L;x<n;x+=4*L)sc+=d[Math.round(x)]||0;if(sc>bb){bb=sc;bar=k;}}
   return {bpm:Math.round(best.bpm*4)/4,first:(ph+bar*L)/F,spb:60/best.bpm};}
+/* v1.153: tempo and bars from a beat-tracking model (Beat This!, small, lab/beat_this_small.onnx 10 MB + lab/beat_mel.onnx). The old
+   tracker (findBeats, above) landed 4/3 too fast on 2 of 3 test songs (97.5 vs 73 and 94 vs 71 BPM), which put bar lines in the wrong
+   place on uploads with no sheet; the model matched the tab/chord files within 2% on all of them. findBeats stays as the fallback. */
+async function beatModelFile(name,minB){const url=new URL(name,location.href).href;let cache=null;
+  try{cache=await caches.open('fretline-models');const hit=await cache.match(url);if(hit){const b=new Uint8Array(await hit.arrayBuffer());if(b.length>=minB)return b;await cache.delete(url);}}catch(e){}
+  const r=await fetch(url);if(!r.ok)throw new Error(name+' '+r.status);const b=new Uint8Array(await r.arrayBuffer());if(b.length<minB)throw new Error(name+' incomplete');
+  try{if(cache)await cache.put(url,new Response(b,{headers:{'content-type':'application/octet-stream'}}));}catch(e){}return b;}
+let _beatSess=null;
+async function nnBeats(m22){
+  if(!window.ort)await loadScript(ORT_BASE+'ort.webgpu.min.js');
+  ort.env.wasm.wasmPaths=ORT_BASE;ort.env.wasm.numThreads=self.crossOriginIsolated?Math.min(4,navigator.hardwareConcurrency||2):1;
+  if(!_beatSess){status('Loading the beat model (10 MB, once)…');const [mb,nb]=await Promise.all([beatModelFile('beat_mel.onnx',2e5),beatModelFile('beat_this_small.onnx',9e6)]);
+    _beatSess={mel:await ort.InferenceSession.create(mb,{executionProviders:['wasm']}),net:await ort.InferenceSession.create(nb,{executionProviders:['wasm']})};}
+  status('Finding the beats…');
+  const mo=(await _beatSess.mel.run({audio_pcm:new ort.Tensor('float32',m22,[1,m22.length])})).mel_spectrogram;const T=mo.dims[1],M=mo.data,NM=128;
+  const C=1500,B=6,step=C-2*B,beat=new Float32Array(T).fill(-1e9),down=new Float32Array(T).fill(-1e9);
+  const starts=[];for(let s=-B;s<T-B;s+=step)starts.push(s);if(starts[starts.length-1]+C<T+B)starts.push(T-C+B);
+  for(let k=starts.length-1;k>=0;k--){const s=starts[k],lo=Math.max(0,s),hi=Math.min(T,s+C),padl=Math.max(0,-s);
+    const x=new Float32Array(C*NM);x.set(M.subarray(lo*NM,hi*NM),padl*NM);
+    const o=await _beatSess.net.run({spectrogram:new ort.Tensor('float32',x,[1,C,NM])});const b=o.beat.data,d=o.downbeat.data;
+    for(let i=B;i<C-B;i++){const f=s+i;if(f>=0&&f<T){beat[f]=b[i];down[f]=d[i];}}
+    if(k%4===0)await new Promise(r=>setTimeout(r,0));}
+  const peaks=l=>{const out=[];for(let i=0;i<T;i++){if(!(l[i]>0))continue;let ok=true;for(let j=Math.max(0,i-3);j<=Math.min(T-1,i+3);j++)if(l[j]>l[i]||(l[j]===l[i]&&j<i)){ok=false;break;}if(ok)out.push(i);}return out;};
+  const bi=peaks(beat),di=peaks(down);if(bi.length<8)throw new Error('too few beats');
+  const bt=bi.map(i=>i/50),iv=[];for(let i=1;i<bt.length;i++)iv.push(bt[i]-bt[i-1]);iv.sort((a,b)=>a-b);let spb=iv[iv.length>>1];
+  /* one steady tempo through the beats: index each beat by its place in the grid, then a least-squares line, dropping outliers twice */
+  let use=bt.map((t,i)=>({t,k:Math.round((t-bt[0])/spb)})),a=bt[0];
+  for(let pass=0;pass<3;pass++){const n=use.length;let sk=0,st=0,skk=0,skt=0;for(const u of use){sk+=u.k;st+=u.t;skk+=u.k*u.k;skt+=u.k*u.t;}
+    const den=n*skk-sk*sk;if(!den)break;spb=(n*skt-sk*st)/den;a=(st-spb*sk)/n;if(pass<2)use=use.filter(u=>Math.abs(u.t-(a+spb*u.k))<0.06);if(use.length<8)break;}
+  const d0=di.length?di[0]/50:bt[0];const first=a+Math.round((d0-a)/spb)*spb;
+  let bpm=60/spb;while(bpm<60){bpm*=2;spb/=2;}while(bpm>180){bpm/=2;spb*=2;}
+  const bpmR=Math.round(bpm*100)/100;return {bpm:bpmR,first,spb:60/bpmR,nn:true,beats:bi.length,bars:di.length};}
+async function findBeatsBest(m22){
+  try{const r=await nnBeats(m22);if(r.bpm>=50&&r.bpm<=200&&isFinite(r.first)){log('beat model: '+r.beats+' beats, '+r.bars+' bars');return r;}log('beat model gave '+r.bpm+' BPM: using the older tracker');}
+  catch(e){log('beat model unavailable ('+(e&&e.message||e)+'): using the older tracker');}
+  return findBeats(m22);}
 /* v1.81: Basic Pitch hears every ringing string, overtone and bit of bass; a fingerpicked part came out as 329 notes
    on 176 steps where the guitar track has ~100-130 picks. Keep a note only if (1) the guitar track has a real attack
    there (spectral flux ≥ 2× its local median within ±50 ms), (2) it lasts ≥ 0.1 s unless it's loud with a strong
@@ -575,7 +611,7 @@ async function makeSheetSong(sheet,gL,gR,L,Rc,rL,rR,N){
   let bt,b0;const ft=ftAl.fileTempo;
   if(ft){/* the file's own bars: bar 1 = the file's bar holding its first note */const bpb=sheet.bpb||4,spb=60/ft.bpm;bt={bpm:Math.round(ft.bpm*1000)/1000};b0=ft.beat0+Math.floor(ft.firstBeat/bpb+1e-6)*bpb*spb;while(b0>firstT+0.05)b0-=bpb*spb;
     log('tempo: '+Math.round(bt.bpm*100)/100+' BPM from the file, bar 1 at '+b0.toFixed(2)+' s');}
-  else{bt=findBeats(m22);b0=bt.first;const spb=60/bt.bpm,first=firstT;while(b0+4*spb<=first-0.05)b0+=4*spb;while(b0>first+0.05)b0-=spb;
+  else{bt=await findBeatsBest(m22);b0=bt.first;const spb=60/bt.bpm,first=firstT;while(b0+4*spb<=first-0.05)b0+=4*spb;while(b0>first+0.05)b0-=spb;
     log('tempo: '+bt.bpm+' BPM, bar 1 at '+b0.toFixed(2)+' s');}
   const events=strumDirs(placeEvents(placed,bt.bpm,b0));
   const parts=variants&&variants.length>1?variants.map(v=>({label:v.label,sub:v.sub,events:strumDirs(placeEvents(v.placed,bt.bpm,b0)),recEvT:v.placed.map(q=>Math.round(q.t*1000)/1000),capo})):null;
@@ -787,7 +823,7 @@ async function makeSong(gL,gR,L,Rc,rL,rR,N){
   status('Finding the notes…');const g22=await toRate([gL,gR],22050),m22=await toRate([L,Rc],22050);
   let notes=await transcribe(g22);if(!notes.length)throw new Error('no guitar notes were found');
   notes=cleanNotes(notes,g22);if(!notes.length)throw new Error('no clear guitar notes were found');
-  const bt=findBeats(m22);let b0=quantise(notes,bt.bpm,bt.first).b0;
+  const bt=await findBeatsBest(m22);let b0=quantise(notes,bt.bpm,bt.first).b0;
   log('tempo: '+bt.bpm+' BPM, bar 1 at '+b0.toFixed(2)+' s');
   // Basic Pitch places onsets a little late: measure the common lag against the 8th-note grid (circular mean) and remove it
   {let cx=0,sx=0;for(const n of notes){const ph=2*Math.PI*((n.t-b0)/bt.spb)*2;cx+=Math.cos(ph)*n.a;sx+=Math.sin(ph)*n.a;}
@@ -798,7 +834,7 @@ async function runLab(){
   $('go').disabled=true;R.length=0;prog(0);$('out').style.display='none';
   const t0=performance.now();
   try{
-    log('Fretline Lab (page v1.126) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
+    log('Fretline Lab (page v1.153) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
     log('device: '+navigator.userAgent.replace(/\s+/g,' ').slice(0,160));
     log('cores '+(navigator.hardwareConcurrency||'?')+' · memory '+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · WebGPU '+(('gpu' in navigator)?'present':'absent')+' · threads '+(self.crossOriginIsolated?'yes (cross-origin isolated)':'no (single thread)'));
     log('service worker: '+(navigator.serviceWorker&&navigator.serviceWorker.controller?'in charge':'not in charge')+' · reload done '+(sessionStorage.getItem('labReload')?'yes':'no'));

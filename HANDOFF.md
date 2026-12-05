@@ -1,4 +1,4 @@
-# Fretline: session handoff (18 Nov 2026, evening · web v1.152 · Android APK last rebuilt at v1.80)
+# Fretline: session handoff (18 Nov 2026, evening · web v1.153 · Android APK last rebuilt at v1.80)
 
 Read this first in a new session. It covers how the project is set up, where things stand, how the owner works,
 how detection works now, what's open, and a changelog (newest first from v1.106 down to v1.69, then the older
@@ -40,6 +40,8 @@ v1.51–v1.68 log). **Start with "Where things stand" and "Picking up the conver
    `https://github.com/RobDeVora/Fretline/releases/download/android-latest/Fretline.apk`.
 6. The owner updates with **Settings › App › Check for updates** (compares the live `APP_VERSION`). A new APK has
    to be installed by hand. Tell them clearly when a change needs the APK.
+
+- v1.153: **Lab finds tempo and bars with a beat-tracking model (Beat This! small).** `lab/stems.html`: `nnBeats` / `findBeatsBest` (called where `findBeats` was, in `makeSong` and `makeSheetSong`'s no-sheet-tempo branch); the old `findBeats` stays as the fallback if the model cannot load or gives a tempo outside 50 to 200 BPM. Model files `lab/beat_this_small.onnx` (10.5 MB) and `lab/beat_mel.onnx` (0.27 MB), downloaded once and kept in the `fretline-models` cache (like the speech model), notice in `lab/BEAT_THIS_NOTICE.txt` (MIT). ONNX Runtime wasm (the model's WebGPU output differs, per the Guitab authors). Chunks of 1500 frames, 6-frame border, peak pick on logits > 0 (window 7), one steady tempo fitted through the beats (least squares, outliers dropped), bar 1 = first detected downbeat; tempo folded into 60 to 180. Results (test_beat_model.py): 73.23 / 71.42 / 71.36 BPM on the three real songs, identical to the Python run; old tracker 97.5 / 94 / 71.75. Takes about 12 to 17 s on a 3.5 minute song on a desktop; expect longer on the phone. **Caveat:** the synthetic `riff100.wav` (e2e.py) now reads 115.65 BPM (old tracker 99.5, truth 100): the model is trained on real music, so synthetic no-drum audio is not a valid test for it. Judged on real songs. Log lines: "beat model: N beats, M bars" or "beat model unavailable (...) using the older tracker". Owner should check the Lab log "tempo:" line on a no-sheet upload.
 
 ## 4 Dec: Beat This! and Guitab checked as Lab upgrades (no app change yet)
 
