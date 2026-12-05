@@ -1,0 +1,2 @@
+Guitab (https://github.com/DanieleMorotti/guitab, MIT licence, see LICENSE.txt): audio to guitar tab. dsp.js, notes.js, guitar.js and dsp.json are copied
+unchanged from its docs/ folder; guitab_e25.onnx is its E25 model (6M parameters) from https://huggingface.co/danmor/guitab. worker.js is Fretline's own.

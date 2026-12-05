@@ -1,4 +1,4 @@
-# Fretline: session handoff (18 Nov 2026, evening · web v1.153 · Android APK last rebuilt at v1.80)
+# Fretline: session handoff (18 Nov 2026, evening · web v1.154 · Android APK last rebuilt at v1.80)
 
 Read this first in a new session. It covers how the project is set up, where things stand, how the owner works,
 how detection works now, what's open, and a changelog (newest first from v1.106 down to v1.69, then the older
@@ -40,6 +40,9 @@ v1.51–v1.68 log). **Start with "Where things stand" and "Picking up the conver
    `https://github.com/RobDeVora/Fretline/releases/download/android-latest/Fretline.apk`.
 6. The owner updates with **Settings › App › Check for updates** (compares the live `APP_VERSION`). A new APK has
    to be installed by hand. Tell them clearly when a change needs the APK.
+
+- v1.154: **Guitab as a second note finder in the Lab.** New "Note finder" dropdown (own row, remembered in localStorage `fretline:labFinder`): Basic Pitch (default, unchanged) / Guitab / Both (saves two songs; the second is titled "... (Guitab)"). `lab/guitab/` = Guitab's `dsp.js`, `notes.js`, `guitar.js`, `dsp.json` copied unchanged (MIT, LICENSE.txt, NOTICE.txt) + `guitab_e25.onnx` (20 MB, downloaded once into the `fretline-models` cache through `beatModelFile`) + our `worker.js` (CQT, model on ORT wasm, notes with string and fret; the page's ORT_BASE and threads pattern). `transcribeGuitab(g22)` in `stems.html` returns the same note shape as `transcribe` ({midi,t,d,a}, plus s/f), skips `cleanNotes` (Guitab has its own post-processing); the later steps (beat model, timing lag, quantise, `saveRecSong`) are shared. Saved songs get `recFinder: 'guitab'|'basic-pitch'`. If Guitab cannot run: single mode falls back to Basic Pitch and says so in the log; in Both mode only the Basic Pitch song is saved. Strings and frets from Guitab are carried on `recRaw` notes? NO: only midi/t/d/a are saved, the app still assigns frets (99.3% on clean data), so Guitab's own string choice is not used yet. Test: `tools/lab-tests/test_guitab_finder.py` (373 notes on the 60 s stem, same as Guitab's own page; gt, both, fallback paths). Not tried on the phone: first run downloads 20 MB; wasm speed on the phone unknown (desktop 25 s for 60 s of audio).
+Next: compare the two finders per song on the owner's phone with "Both"; if Guitab wins on real songs, make it the default and consider using its string/fret choice and chord names.
 
 ## 4 Dec (later): Guitab tested (weights now reachable; owner added the Hugging Face CDN host to the sandbox allowlist). No app change yet.
 Ran Guitab E25 (6M, 20 MB ONNX) through its own browser pipeline (`tools/lab-tests/guitab_run.py`, a copy of its `docs/` page in /tmp/gt/site with ORT served locally) and scored it with the Lab's own scorer settings (`guitab_score.py`: pitch + onset within 50 ms, first 60 s):

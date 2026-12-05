@@ -31,6 +31,8 @@ the phone. The model is downloaded once (a few hundred MB, so use Wi-Fi) and kep
     <div><label for="secs">How much</label><select id="secs"><option value="30">First 30 s (quick test)</option><option value="60">First 60 s</option><option value="0">Whole song</option></select></div>
     <div><label for="be">Run on</label><select id="be"><option value="wasm">Processor (reliable)</option><option value="auto">Graphics chip (experimental, resets on phones)</option></select></div>
   </div>
+  <label for="nf">Note finder (for the highway song)</label><select id="nf"><option value="bp">Basic Pitch (current)</option><option value="gt">Guitab (new, 20 MB downloaded once)</option><option value="both">Both: saves two songs so you can compare</option></select>
+  <div class="small" style="margin:4px 0 8px">Guitab is a newer model built for guitar and finds strings and frets itself; Basic Pitch is the one used so far. With "Both", the Guitab song has "(Guitab)" in its title.</div>
   <label for="lean">Loading</label>
   <select id="lean"><option value="lean">Lean: least memory (try this first)</option><option value="basic">Some optimising</option><option value="all">Fully optimised (needs the most memory)</option></select>
   <label for="mdl">Model</label>
@@ -292,6 +294,18 @@ async function nnBeats(m22){
   const d0=di.length?di[0]/50:bt[0];const first=a+Math.round((d0-a)/spb)*spb;
   let bpm=60/spb;while(bpm<60){bpm*=2;spb/=2;}while(bpm>180){bpm/=2;spb*=2;}
   const bpmR=Math.round(bpm*100)/100;return {bpm:bpmR,first,spb:60/bpmR,nn:true,beats:bi.length,bars:di.length};}
+/* v1.154: Guitab as a second note finder (lab/guitab/, MIT, 6M-parameter model). In its worker: CQT, model, notes with string and fret. Scored with the Lab's
+   own scorer on the first 60 s: synth Midland F1 .902 vs Basic Pitch+cleanNotes .832; a real guitar stem about equal (.354 vs .384, recall .493 both). */
+async function transcribeGuitab(g22){
+  status('Loading the Guitab model (20 MB, once)…');const model=await beatModelFile('guitab/guitab_e25.onnx',1.9e7);
+  const t0=performance.now();
+  const notes=await new Promise((res,rej)=>{const w=new Worker('guitab/worker.js',{type:'module'});
+    w.onmessage=e=>{const d=e.data;if(d.type==='progress'){prog(0.7+0.2*d.frac);status('Finding the notes (Guitab)… '+Math.round(d.frac*100)+'%');}
+      else if(d.type==='done'){w.terminate();res(d.notes);}else if(d.type==='error'){w.terminate();rej(new Error(d.message));}};
+    w.onerror=e=>{w.terminate();rej(new Error('worker: '+(e.message||'could not start')));};
+    const a=g22.slice();w.postMessage({audio:a,ortBase:ORT_BASE,model,threads:self.crossOriginIsolated?Math.min(4,navigator.hardwareConcurrency||2):1},[a.buffer]);});
+  log('notes: Guitab (wasm) found '+notes.length+' in '+((performance.now()-t0)/1000).toFixed(1)+' s');
+  return notes.filter(n=>n.pitch>=38&&n.pitch<=90).map(n=>({midi:n.pitch,t:n.onset,d:Math.max(0.05,n.offset-n.onset),a:Math.min(1,Math.max(0.1,n.score||0.5)),s:n.string,f:n.fret}));}
 async function findBeatsBest(m22){
   try{const r=await nnBeats(m22);if(r.bpm>=50&&r.bpm<=200&&isFinite(r.first)){log('beat model: '+r.beats+' beats, '+r.bars+' bars');return r;}log('beat model gave '+r.bpm+' BPM: using the older tracker');}
   catch(e){log('beat model unavailable ('+(e&&e.message||e)+'): using the older tracker');}
@@ -796,7 +810,7 @@ async function saveRecSong(extra,gL,gR,rL,rR,notes){
   const id='m-rec-'+Date.now(),key=location.origin+'/__fretline/rec/'+id+'.wav';
   status('Saving the backing track…');const c=await caches.open('fretline-audio');await c.put(key,new Response(wav(rL,rR),{headers:{'content-type':'audio/wav'}}));
   const gkey=location.origin+'/__fretline/rec/'+id+'-gtr.wav';await c.put(gkey,new Response(wav(gL,gR),{headers:{'content-type':'audio/wav'}}));
-  const title=($('ttl').value||'Recording').trim()+(+$('secs').value?' (first '+$('secs').value+' s)':'');
+  const title=($('ttl').value||'Recording').trim()+(+$('secs').value?' (first '+$('secs').value+' s)':'')+(window.__titleSuffix||'');
   const def={id,cat:'mine',kind:'rec',title,bpb:4,recAudio:key,recGuitar:gkey,credit:'Made from a recording in Fretline Lab',...extra};
   if(window.__spLink){def.link=window.__spLink;try{localStorage.removeItem('fretline:labSpotify');}catch(e){}} /* v1.149: kept so My Songs can show a Listen button */
   {const lt=$('lyr').value.trim();if(lt){let done=false;
@@ -819,22 +833,23 @@ async function saveRecSong(extra,gL,gR,rL,rR,notes){
   const cnt=def.events?def.events.length:def.recNotes.length,last=def.events?Math.max(...def.events.map(e=>e.t)):Math.max(...def.recNotes.map(n=>n.beat));
   log('song: "'+title+'" saved to My songs ('+cnt+(def.events?' steps':' notes')+', '+Math.ceil(last/4)+' bars'+(def.capo?', capo '+def.capo:'')+')');
   $('songMsg').textContent='"'+title+'" is in My songs.';$('songOut').style.display='';window.__labSong=def;LAST={def,notes};tempoButtons();}
-async function makeSong(gL,gR,L,Rc,rL,rR,N){
+async function makeSong(gL,gR,L,Rc,rL,rR,N,finder){finder=finder||'bp';
   status('Finding the notes…');const g22=await toRate([gL,gR],22050),m22=await toRate([L,Rc],22050);
-  let notes=await transcribe(g22);if(!notes.length)throw new Error('no guitar notes were found');
-  notes=cleanNotes(notes,g22);if(!notes.length)throw new Error('no clear guitar notes were found');
+  let notes=null;
+  if(finder==='gt'){try{notes=await transcribeGuitab(g22);if(!notes.length)throw new Error('no notes');}catch(e){log('Guitab could not run ('+(e&&e.message||e)+')');if(window.__titleSuffix)throw new Error('Guitab could not run, so only the Basic Pitch song was saved');log('using Basic Pitch instead');notes=null;finder='bp';}}
+  if(!notes){notes=await transcribe(g22);if(!notes.length)throw new Error('no guitar notes were found');notes=cleanNotes(notes,g22);if(!notes.length)throw new Error('no clear guitar notes were found');}
   const bt=await findBeatsBest(m22);let b0=quantise(notes,bt.bpm,bt.first).b0;
   log('tempo: '+bt.bpm+' BPM, bar 1 at '+b0.toFixed(2)+' s');
   // Basic Pitch places onsets a little late: measure the common lag against the 8th-note grid (circular mean) and remove it
   {let cx=0,sx=0;for(const n of notes){const ph=2*Math.PI*((n.t-b0)/bt.spb)*2;cx+=Math.cos(ph)*n.a;sx+=Math.sin(ph)*n.a;}
    const lag=Math.atan2(sx,cx)/(2*Math.PI)/2*bt.spb;if(Math.abs(lag)<0.2*bt.spb){b0+=lag;log('timing: notes shifted '+Math.round(-lag*1000)+' ms to the beat');}}
   const q=quantise(notes,bt.bpm,b0);const recNotes=q.recNotes;b0=q.b0;
-  await saveRecSong({recNotes,recRaw:notes.map(n=>({midi:n.midi,t:Math.round(n.t*1000)/1000,d:Math.round(n.d*1000)/1000,a:Math.round(n.a*100)/100})),bpm:bt.bpm,recOffset:b0},gL,gR,rL,rR,notes);}
+  await saveRecSong({recNotes,recRaw:notes.map(n=>({midi:n.midi,t:Math.round(n.t*1000)/1000,d:Math.round(n.d*1000)/1000,a:Math.round(n.a*100)/100})),bpm:bt.bpm,recOffset:b0,recFinder:finder==='gt'?'guitab':'basic-pitch'},gL,gR,rL,rR,notes);}
 async function runLab(){
   $('go').disabled=true;R.length=0;prog(0);$('out').style.display='none';
   const t0=performance.now();
   try{
-    log('Fretline Lab (page v1.153) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
+    log('Fretline Lab (page v1.154) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
     log('device: '+navigator.userAgent.replace(/\s+/g,' ').slice(0,160));
     log('cores '+(navigator.hardwareConcurrency||'?')+' · memory '+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · WebGPU '+(('gpu' in navigator)?'present':'absent')+' · threads '+(self.crossOriginIsolated?'yes (cross-origin isolated)':'no (single thread)'));
     log('service worker: '+(navigator.serviceWorker&&navigator.serviceWorker.controller?'in charge':'not in charge')+' · reload done '+(sessionStorage.getItem('labReload')?'yes':'no'));
@@ -918,7 +933,9 @@ async function runLab(){
     window.__labBufs={gL,gR,rL,rR,L,Rc};
     const bg=wav(gL,gR),br=wav(rL,rR);$('aGtr').src=URL.createObjectURL(bg);$('dGtr').href=$('aGtr').src;$('aRest').src=URL.createObjectURL(br);$('dRest').href=$('aRest').src;
     $('out').style.display='';
-    if($('mk').checked){try{if(sheet)await makeSheetSong(sheet,gL,gR,L,Rc,rL,rR,N);else await makeSong(gL,gR,L,Rc,rL,rR,N);}catch(e){log('song: could not make one ('+(e.message||e)+')');}}
+    if($('mk').checked){try{if(sheet)await makeSheetSong(sheet,gL,gR,L,Rc,rL,rR,N);else{const nf=$('nf').value;try{localStorage.setItem('fretline:labFinder',nf);}catch(e){}
+        if(nf==='both'){window.__titleSuffix='';await makeSong(gL,gR,L,Rc,rL,rR,N,'bp');window.__titleSuffix=' (Guitab)';try{await makeSong(gL,gR,L,Rc,rL,rR,N,'gt');}finally{window.__titleSuffix='';}}
+        else await makeSong(gL,gR,L,Rc,rL,rR,N,nf);}}catch(e){log('song: could not make one ('+(e.message||e)+')');}}
     prog(1);status('Done. Listen below, then tap the report to copy it.');window.__labDone={used,tot,N,parts:nCh};
   }catch(e){log('ERROR: '+(e&&e.message||e));if(CON.length)log('runtime messages:\n  '+CON.join('\n  '));if(/Could not find an implementation/.test(String(e&&e.message||e))&&$('mdl').value==='fp16')log('tip: the half-size model needs "Fully optimised" loading (which may run out of memory); use the Full model with Lean loading');log('(after an error like this, reload the page before trying another setting)');status('Something went wrong: '+(e&&e.message||e));window.__labDone={error:String(e&&e.message||e)};}
   $('go').disabled=false;}
@@ -951,6 +968,7 @@ async function restoreKept(){const back=[];try{const c=await caches.open('fretli
 Object.keys(KEEP_SLOTS).forEach(slot=>$(KEEP_SLOTS[slot]).addEventListener('change',()=>keepFile(slot,$(KEEP_SLOTS[slot]).files[0]||null)));
 $('sheetFileClear').addEventListener('click',()=>keepFile('sheet1',null));if($('sheet2FileClear'))$('sheet2FileClear').addEventListener('click',()=>keepFile('sheet2',null));
 (async function(){
+  try{const v=localStorage.getItem('fretline:labFinder');if(v&&$('nf').querySelector('option[value="'+v+'"]'))$('nf').value=v;}catch(e){}
   await restoreKept();
   /* a Spotify link handed over from the main screen: fill in the name, keep the link, ask for the person's own audio (Spotify's audio can't be used) */
   try{const sp=JSON.parse(localStorage.getItem('fretline:labSpotify')||'null'); /* kept (not removed) so a page reload keeps it; it expires after 10 min or when the song is saved */
