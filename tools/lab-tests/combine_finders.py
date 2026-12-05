@@ -1,11 +1,11 @@
-"""v1.155: does combining Basic Pitch (+cleanNotes) and Guitab beat either alone? Needs /tmp/score_last.json (DATA=tysk score_transcribe.py 60) and /tmp/gt/gt_tyskfull60.json.
+"""v1.155: does combining Basic Pitch (+cleanNotes) and Guitab beat either alone? Needs /tmp/score_last.json (DATA=tysk score_transcribe.py 60) and /tmp/gt/gt_%s.json'%TAG+'.
 Same scorer/truth as guitab_score.py (pitch + onset within 50 ms, first 59 s)."""
 import json,sys
-sys.argv=['x','tysk','tyskfull60']
+import os;TAG=os.environ.get('TAG','tyskfull60');sys.argv=['x','tysk',TAG]
 exec(open('guitab_score.py').read().split("data,tag=")[0])
 sg=json.load(open('/tmp/tysk_full_song.json'));TR=[(sg['recEvT'][i],0.3,n['midi']) for i,e in enumerate(sg['events']) for n in e['notes']];truth=[x for x in TR if x[0]<59]
 bp=[(t,d,m) for t,d,m in json.load(open('/tmp/score_last.json'))['clean'] if t<60]
-gtn=json.load(open('/tmp/gt/gt_tyskfull60.json'))['noteList'];gt=[(n['onset'],n['offset']-n['onset'],n['pitch'],n['score']) for n in gtn if n['onset']<60]
+gtn=json.load(open('/tmp/gt/gt_%s.json'%TAG+''))['noteList'];gt=[(n['onset'],n['offset']-n['onset'],n['pitch'],n['score']) for n in gtn if n['onset']<60]
 def near(n,L,tol=0.06):return any(abs(x[0]-n[0])<=tol and x[2]==n[2] for x in L)
 def S(name,est):print('%-34s'%name,score(truth,est))
 S('Basic Pitch+clean',bp);S('Guitab',[x[:3] for x in gt])
