@@ -41,6 +41,19 @@ v1.51–v1.68 log). **Start with "Where things stand" and "Picking up the conver
 6. The owner updates with **Settings › App › Check for updates** (compares the live `APP_VERSION`). A new APK has
    to be installed by hand. Tell them clearly when a change needs the APK.
 
+## 4 Dec: Beat This! and Guitab checked as Lab upgrades (no app change yet)
+
+Owner asked whether other resources could improve tab/chord generation for uploaded files; searched, then tested what the sandbox could reach.
+**Beat This!** (CPJKU, ISMIR 2024, MIT; small ONNX model 10.5 MB + 0.27 MB mel front end, committed in github.com/danigb/beat-this-rs so it clones fine). Scripts: `tools/lab-tests/beat_this_check.py <tag>` (needs `/tmp/gt/run/<tag>.f32`, 22.05 kHz mono float32) and `labfindbeats_check.js` (runs the Lab's `findBeats` on the same file).
+| Song | Songsterr tab tempo | Chordify | Beat This! small | Lab `findBeats` |
+|---|---|---|---|---|
+| Last Thing You Need | 145 (half = 72.5) | 143 | **73.2**, 4 beats/bar, bar 3.32 s | **97.5** (4/3 too fast) |
+| Thought You Should Know | 140 (half = 70) | 143 | **71.4** | **94** (4/3 too fast) |
+| Marlboro Man | (no sheet) | n/a | 71.4 | 71.75 |
+Beat This! beat spacing is steady (p10/p90 0.82 to 0.84 s) and its bars (3.32 s) equal the Chordify chord loop (1.24 + 2.08 s gaps). The Lab's tracker lands on a 4:3 wrong tempo on 2 of 3 songs, which puts bar lines in the wrong place on audio-only uploads. It only matters when no sheet is given: with a sheet the Lab uses the sheet's tempo ("tempo: N BPM from the file"). Half/double tempo (73 vs 145) is the normal ambiguity; 4/3 is not.
+**Guitab** (github.com/DanieleMorotti/guitab, MIT, 2026): audio to Guitar Pro tab, 6M-parameter E25 model (20 MB ONNX), a browser version that runs on WebGPU/WASM, chord names, uses Beat This! for the grid. Its own numbers: string+fret F1 0.838 on clean GuitarSet, 0.685 on phone/room-degraded, 0.612 on real fingerstyle songs, 0.65 to 0.72 on electric guitar. **Not tested here: the weights live on the Hugging Face CDN (us.aws.cdn.hf.co), which the sandbox proxy blocks.** It is built for solo guitar, so it would run on the Lab's guitar stem, not the full mix.
+Next if the owner agrees: (1) replace `findBeats` with Beat This! small (ORT in the Lab, bar 1 from its first downbeat, keep the old tracker as fallback); (2) test Guitab on the owner's phone/desktop with a real stem via its hosted demo (danielemorotti.github.io/guitab) and compare with Songsterr.
+
 ## 27 Nov: octave-below check on fingerpicking run 1237 (NO app change)
 
 Question: are the 5 false misses (#5 A3, #13 G3, #14 B3, #37 A3, #46 B3) killed by octave-below energy (the `block` rule, >3.3x)?
