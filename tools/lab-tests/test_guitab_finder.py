@@ -11,14 +11,14 @@ with sync_playwright() as p:
   pg.goto(URL);pg.wait_for_timeout(2500)
   r=pg.evaluate("""async()=>{const y=new Float32Array(await (await fetch('http://localhost:8771/gt/run/tyskfull60.f32')).arrayBuffer());const t=performance.now();const n=await transcribeGuitab(y);return {n:n.length,s:Math.round(performance.now()-t)/1000,first:n[0],withStrings:n.every(x=>x.s>=1&&x.s<=6&&x.f>=0)}}""")
   g=abs(r['n']-373)<=15 and r['withStrings'];ok&=g;print('transcribeGuitab',r,'OK' if g else 'FAIL')
-  for nf,expect in [('gt',1),('both',2)]:
+  for nf,expect in [('gt',1),('mix',1),('both',2)]:
     pg.goto(URL);pg.wait_for_timeout(2500)
     pg.evaluate("localStorage.clear()")
     pg.set_input_files('#file','/tmp/riff100.wav');pg.select_option('#secs','30');pg.select_option('#be','wasm');pg.select_option('#nf',nf);pg.fill('#ttl','Finder test');pg.click('#go')
     pg.wait_for_function('window.__labDone',timeout=900000)
     t=pg.text_content('#log');songs=pg.evaluate("""async()=>{const out=[];try{const keys=Object.keys(localStorage);for(const k of keys){if(k.includes('mySongs')||k.includes('songs')){const v=JSON.parse(localStorage.getItem(k)||'[]');if(Array.isArray(v))for(const d of v)out.push({title:d.title,finder:d.recFinder});}}}catch(e){}return out}""")
     wd=pg.evaluate("window.__labSong&&{title:window.__labSong.title,finder:window.__labSong.recFinder}")
-    n_gt=t.count('notes: Guitab');g=n_gt>=1 and 'recFinder' and (wd and wd['finder'] in('guitab',));
+    n_gt=t.count('notes: Guitab');g=n_gt>=1 and 'recFinder' and (wd and wd['finder'] in('guitab','guitab+basic-pitch'));
     if nf=='both':g=n_gt==1 and t.count('tempo:')==2
     print('  chords line:',[l for l in t.split('\n') if 'chords:' in l][:1])
     ok&=bool(g);print(nf,'Guitab log lines',n_gt,'tempo lines',t.count('tempo:'),'last song',wd,'OK' if g else 'FAIL')

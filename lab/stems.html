@@ -31,7 +31,7 @@ the phone. The model is downloaded once (a few hundred MB, so use Wi-Fi) and kep
     <div><label for="secs">How much</label><select id="secs"><option value="30">First 30 s (quick test)</option><option value="60">First 60 s</option><option value="0">Whole song</option></select></div>
     <div><label for="be">Run on</label><select id="be"><option value="wasm">Processor (reliable)</option><option value="auto">Graphics chip (experimental, resets on phones)</option></select></div>
   </div>
-  <label for="nf">Note finder (for the highway song)</label><select id="nf"><option value="bp">Basic Pitch (current)</option><option value="gt">Guitab (new, 20 MB downloaded once)</option><option value="both">Both: saves two songs so you can compare</option></select>
+  <label for="nf">Note finder (for the highway song)</label><select id="nf"><option value="bp">Basic Pitch (current)</option><option value="gt">Guitab (new, 20 MB downloaded once)</option><option value="mix">Guitab checked by Basic Pitch (fewer false notes on real recordings)</option><option value="both">Both: saves two songs so you can compare</option></select>
   <div class="small" style="margin:4px 0 8px">Guitab is a newer model built for guitar and finds strings and frets itself; Basic Pitch is the one used so far. With "Both", the Guitab song has "(Guitab)" in its title.</div>
   <label for="lean">Loading</label>
   <select id="lean"><option value="lean">Lean: least memory (try this first)</option><option value="basic">Some optimising</option><option value="all">Fully optimised (needs the most memory)</option></select>
@@ -838,9 +838,12 @@ async function makeSong(gL,gR,L,Rc,rL,rR,N,finder){finder=finder||'bp';
   status('Finding the notes…');const g22=await toRate([gL,gR],22050),m22=await toRate([L,Rc],22050);
   let notes=null;
   let bt=null;GT_CHORDS=null;
-  if(finder==='gt'){try{bt=await findBeatsBest(m22);let ch=null;
+  if(finder==='gt'||finder==='mix'){try{bt=await findBeatsBest(m22);let ch=null;
     if(bt.beatT&&bt.beatT.length>8){try{const cm=await beatModelFile('guitab/chord_model.onnx',5e5);ch={model:cm,beats:bt.beatT,downs:bt.downT||[]};}catch(e){log('chord model unavailable: '+(e&&e.message||e));}}
-    notes=await transcribeGuitab(g22,ch);if(!notes.length)throw new Error('no notes');}catch(e){log('Guitab could not run ('+(e&&e.message||e)+')');if(window.__titleSuffix)throw new Error('Guitab could not run, so only the Basic Pitch song was saved');log('using Basic Pitch instead');notes=null;finder='bp';}}
+    notes=await transcribeGuitab(g22,ch);
+    /* v1.155: Guitab notes kept when sure (score ≥ 0.8) or when Basic Pitch also hears the same pitch within 60 ms. Real Tysk stem: F1 .354 → .443; synth Midland .902 → .897 (tools/lab-tests/combine_finders.py) */
+    if(finder==='mix'&&notes.length){try{let b=await transcribe(g22);b=cleanNotes(b,g22);const near=n=>b.some(x=>x.midi===n.midi&&Math.abs(x.t-n.t)<=0.06);const k=notes.filter(n=>n.a>=0.8||near(n));
+      log('mix: Guitab '+notes.length+' notes, '+k.length+' kept (sure, or Basic Pitch hears them too)');if(k.length>=8)notes=k;}catch(e){log('mix: Basic Pitch check skipped ('+(e&&e.message||e)+')');}}if(!notes.length)throw new Error('no notes');}catch(e){log('Guitab could not run ('+(e&&e.message||e)+')');if(window.__titleSuffix)throw new Error('Guitab could not run, so only the Basic Pitch song was saved');log('using Basic Pitch instead');notes=null;finder='bp';}}
   if(!notes){notes=await transcribe(g22);if(!notes.length)throw new Error('no guitar notes were found');notes=cleanNotes(notes,g22);if(!notes.length)throw new Error('no clear guitar notes were found');}
   if(!bt)bt=await findBeatsBest(m22);let b0=quantise(notes,bt.bpm,bt.first).b0;
   log('tempo: '+bt.bpm+' BPM, bar 1 at '+b0.toFixed(2)+' s');
@@ -848,9 +851,9 @@ async function makeSong(gL,gR,L,Rc,rL,rR,N,finder){finder=finder||'bp';
   {let cx=0,sx=0;for(const n of notes){const ph=2*Math.PI*((n.t-b0)/bt.spb)*2;cx+=Math.cos(ph)*n.a;sx+=Math.sin(ph)*n.a;}
    const lag=Math.atan2(sx,cx)/(2*Math.PI)/2*bt.spb;if(Math.abs(lag)<0.2*bt.spb){b0+=lag;log('timing: notes shifted '+Math.round(-lag*1000)+' ms to the beat');}}
   const q=quantise(notes,bt.bpm,b0);const recNotes=q.recNotes;b0=q.b0;
-  await saveRecSong({recNotes,recRaw:notes.map(n=>({midi:n.midi,t:Math.round(n.t*1000)/1000,d:Math.round(n.d*1000)/1000,a:Math.round(n.a*100)/100})),bpm:bt.bpm,recOffset:b0,recFinder:finder==='gt'?'guitab':'basic-pitch'},gL,gR,rL,rR,notes);
+  await saveRecSong({recNotes,recRaw:notes.map(n=>({midi:n.midi,t:Math.round(n.t*1000)/1000,d:Math.round(n.d*1000)/1000,a:Math.round(n.a*100)/100})),bpm:bt.bpm,recOffset:b0,recFinder:finder==='mix'?'guitab+basic-pitch':finder==='gt'?'guitab':'basic-pitch'},gL,gR,rL,rR,notes);
   /* v1.155: Guitab's chord model names the chords of the same song (beats from the beat model); saved as its own "(Chords)" song */
-  if(finder==='gt'&&GT_CHORDS&&GT_CHORDS.length){try{const core=await loadCore();const placed=[];
+  if((finder==='gt'||finder==='mix')&&GT_CHORDS&&GT_CHORDS.length){try{const core=await loadCore();const placed=[];
       for(const [s0,e0,nm] of GT_CHORDS){try{const e=core.strumEvent(nm,0,1,'D');if(e)placed.push({t:s0,e});}catch(x){}}
       if(placed.length>=4){const evs=placeEvents(placed,bt.bpm,b0);const sv=window.__titleSuffix;window.__titleSuffix=' (Guitab chords)';
         try{await saveRecSong({events:evs,recEvT:placed.map(p=>Math.round(p.t*1000)/1000),bpm:bt.bpm,recOffset:b0,capo:0,builtTuning:'std',credit:'Chords named by Guitab\'s chord model from a recording, in Fretline Lab'},gL,gR,rL,rR,null);log('chords: '+placed.length+' chord changes named by the Guitab chord model');}finally{window.__titleSuffix=sv;}}
@@ -859,7 +862,7 @@ async function runLab(){
   $('go').disabled=true;R.length=0;prog(0);$('out').style.display='none';
   const t0=performance.now();
   try{
-    log('Fretline Lab (page v1.155) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
+    log('Fretline Lab (page v1.156) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
     log('device: '+navigator.userAgent.replace(/\s+/g,' ').slice(0,160));
     log('cores '+(navigator.hardwareConcurrency||'?')+' · memory '+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · WebGPU '+(('gpu' in navigator)?'present':'absent')+' · threads '+(self.crossOriginIsolated?'yes (cross-origin isolated)':'no (single thread)'));
     log('service worker: '+(navigator.serviceWorker&&navigator.serviceWorker.controller?'in charge':'not in charge')+' · reload done '+(sessionStorage.getItem('labReload')?'yes':'no'));
