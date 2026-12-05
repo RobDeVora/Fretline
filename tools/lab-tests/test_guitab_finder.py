@@ -20,6 +20,7 @@ with sync_playwright() as p:
     wd=pg.evaluate("window.__labSong&&{title:window.__labSong.title,finder:window.__labSong.recFinder}")
     n_gt=t.count('notes: Guitab');g=n_gt>=1 and 'recFinder' and (wd and wd['finder'] in('guitab',));
     if nf=='both':g=n_gt==1 and t.count('tempo:')==2
+    print('  chords line:',[l for l in t.split('\n') if 'chords:' in l][:1])
     ok&=bool(g);print(nf,'Guitab log lines',n_gt,'tempo lines',t.count('tempo:'),'last song',wd,'OK' if g else 'FAIL')
   # fallback
   pg.goto(URL);pg.wait_for_timeout(2500)
