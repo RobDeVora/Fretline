@@ -1,0 +1,26 @@
+# Regression gate: runs the detection sweeps, chord check, export check, syntax and release-number checks on every push.
+# A red X on a commit means one of tools/ci/run_checks.py's checks failed; open the run log to see which.
+name: Checks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Install
+        run: |
+          pip install playwright
+          mkdir -p /tmp/samp && cd /tmp/samp && npm pack tonejs-instrument-guitar-acoustic-mp3@1.1.2 && tar xzf *.tgz
+          which google-chrome
+      - name: Run checks
+        env:
+          SAMPLES: /tmp/samp/package/
+        run: python3 tools/ci/run_checks.py
