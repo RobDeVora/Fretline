@@ -1,4 +1,4 @@
-# Fretline: status (5 Dec 2026 · web v1.159 · Android APK last rebuilt at v1.80)
+# Fretline: status (5 Dec 2026 · web v1.160 · Android APK last rebuilt at v1.80)
 
 One-page status for a new session. The full history (every version since v1.51, long research notes, the old
 "Where things stand") is in `docs/HANDOFF_ARCHIVE.md`; search it with `grep -n "v1.1xx"`. **Update this file after every
@@ -17,14 +17,14 @@ change (owner's standing rule): add one line under "Recent changes", keep everyt
 
 ## Release routine
 1. Edit. 2. Bump `APP_VERSION` in `index.html` and `CACHE` in `sw.js` together (**cache number = minor version − 10**,
-   so 1.159 ↔ `fretline-v149`; CI checks this). 3. Run `python3 tools/ci/run_checks.py` (needs playwright, Chrome,
+   so 1.160 ↔ `fretline-v150`; CI checks this). 3. Run `python3 tools/ci/run_checks.py` (needs playwright, Chrome,
    `SAMPLES=` the tonejs acoustic guitar mp3 dir; see `tools/detection-tests/README.md`). 4. Update this file.
 5. Commit with the two trailer lines, `git push origin HEAD:main`. GitHub Actions also runs the checks on every push
    (`.github/workflows/checks.yml`); a red X on a commit means one failed. 6. Owner updates via Settings › App ›
    Check for updates. Use `/* */`, not `//`, in single-line code. Never rewrite sw.js with a one-liner that reads and
    writes the same file (it once shipped empty).
 
-## Regression gate (`tools/ci/run_checks.py`, 17 checks, all pass at v1.159)
+## Regression gate (`tools/ci/run_checks.py`, 17 checks, all pass at v1.160)
 Syntax of index.html / lab/stems.html / sw.js; handoff header = APP_VERSION; cache = minor−10; fretboard sweep
 (strings A D G B e: 18/18 each, no early, no wrong pops); wrong-note sweep (flat notes: 0/18); strummed chords with
 dead strings (all hit except the one with a dead G); export dialog. Other tests in `tools/detection-tests` and
@@ -89,6 +89,7 @@ a few hosts the owner allowed (mvsep.com, zenodo, pytorch); everything else is r
 `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` and `Claude-Session: <session URL>`.
 
 ## Recent changes (newest first)
+- v1.160 (5 Dec): **Guitab's own string/fret now survive into the saved song.** `quantise` used to keep only midi/beat/dur/v, so the app re-chose strings with `assignStrings` (lowest fret). Now `recNotes` carry `s` (0 = low E … 5 = high e; Guitab numbers 1 = high e … 6 = low E, converted in `transcribeGuitab`) and `f`; `eventsFromNotes` already used them when they fit the tuning. On Guitab's notes the original fingering is reproduced 100% vs 91–99% before (hc 98→100, oos 99→100, tysk 95→100, lty 91→100; tools/lab-tests/test_guitab_fingering.py). Only affects songs made with the Guitab / mix finder (not Basic Pitch notes, not already-saved songs). Prompted by an outside review of the Lab (5 Dec). Review points checked but NOT done yet: (1) the "(Guitab chords)" song builds textbook shapes from the chord NAME (`core.strumEvent`), not the voicing Guitab heard; (2) `cleanNotes` drops any note with the same pitch class as the loudest note in the pick (line ~331 `n.midi%12!==g[0].midi%12`), which deletes real octaves (12-string); (3) per-onset fusion (several notes within 60 ms on different strings = keep Guitab's cluster, don't run it through cleanNotes; single notes need Basic Pitch to agree) instead of the per-note mix rule; (4) the written tab snaps to 1/48 beat, a chart would snap to the trusted beat grid and split into chords + lead; (5) tappable chord strip with re-decode through the bigram, ghost-note delete; (6) score three numbers per song (lead F1, chord frame, string/fret) instead of one F1. SW cache fretline-v150.
 - v1.159 (5 Dec): **no app behaviour change.** Added `tools/ci/run_checks.py` + `.github/workflows/checks.yml` (the
   regression gate above); handoff rewritten to this page, the old file moved to `docs/HANDOFF_ARCHIVE.md`
   (its top "Where things stand" section is stale: it still says v1.106 and an APK from v1.80). SW cache fretline-v149.

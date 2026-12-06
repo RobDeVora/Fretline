@@ -9,7 +9,7 @@ ok=True
 with sync_playwright() as p:
   b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--autoplay-policy=no-user-gesture-required']);pg=b.new_page(service_workers='block');errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
   pg.goto(URL);pg.wait_for_timeout(2500)
-  r=pg.evaluate("""async()=>{const y=new Float32Array(await (await fetch('http://localhost:8771/gt/run/tyskfull60.f32')).arrayBuffer());const t=performance.now();const n=await transcribeGuitab(y);return {n:n.length,s:Math.round(performance.now()-t)/1000,first:n[0],withStrings:n.every(x=>x.s>=1&&x.s<=6&&x.f>=0)}}""")
+  r=pg.evaluate("""async()=>{const y=new Float32Array(await (await fetch('http://localhost:8771/gt/run/tyskfull60.f32')).arrayBuffer());const t=performance.now();const n=await transcribeGuitab(y);return {n:n.length,s:Math.round(performance.now()-t)/1000,first:n[0],withStrings:n.every(x=>x.s>=0&&x.s<=5&&x.f>=0)}}""")
   g=abs(r['n']-373)<=15 and r['withStrings'];ok&=g;print('transcribeGuitab',r,'OK' if g else 'FAIL')
   for nf,expect in [('gt',1),('mix',1),('both',2)]:
     pg.goto(URL);pg.wait_for_timeout(2500)

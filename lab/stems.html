@@ -306,7 +306,7 @@ async function transcribeGuitab(g22,ch){
     w.onerror=e=>{w.terminate();rej(new Error('worker: '+(e.message||'could not start')));};
     const a=g22.slice();w.postMessage({audio:a,ortBase:ORT_BASE,model,chord:ch||null,threads:self.crossOriginIsolated?Math.min(4,navigator.hardwareConcurrency||2):1},[a.buffer]);});
   log('notes: Guitab (wasm) found '+notes.length+' in '+((performance.now()-t0)/1000).toFixed(1)+' s');
-  return notes.filter(n=>n.pitch>=38&&n.pitch<=90).map(n=>({midi:n.pitch,t:n.onset,d:Math.max(0.05,n.offset-n.onset),a:Math.min(1,Math.max(0.1,n.score||0.5)),s:n.string,f:n.fret}));}
+  return notes.filter(n=>n.pitch>=38&&n.pitch<=90).map(n=>({midi:n.pitch,t:n.onset,d:Math.max(0.05,n.offset-n.onset),a:Math.min(1,Math.max(0.1,n.score||0.5)),s:6-n.string,f:n.fret}));} /* Guitab numbers strings 1 = high e … 6 = low E; the app uses 0 = low E */
 async function findBeatsBest(m22){
   try{const r=await nnBeats(m22);if(r.bpm>=50&&r.bpm<=200&&isFinite(r.first)){log('beat model: '+r.beats+' beats, '+r.bars+' bars');return r;}log('beat model gave '+r.bpm+' BPM: using the older tracker');}
   catch(e){log('beat model unavailable ('+(e&&e.message||e)+'): using the older tracker');}
@@ -332,7 +332,7 @@ function cleanNotes(notes,g22){const A=g22._A||(g22._A=attackCurve(g22)); /* v1.
   log('notes: '+out.length+' kept on '+groups.length+' picks (of '+notes.length+': no real attack, too short, or extra notes in the same pick dropped)');return out;}
 // beats from times: bar 1 holds the first note (moved by whole beats), notes on a 16th grid
 function quantise(notes,bpm,b0){const spb=60/bpm,G=48; /* v1.85: 1/48 beat, so notes stay where they were played (and halving the tempo moves none) */const firstNote=Math.min(...notes.map(n=>n.t));while(b0+4*spb<=firstNote-0.05)b0+=4*spb;while(b0>firstNote+0.05)b0-=spb;
-  return {b0,recNotes:notes.map(n=>({midi:n.midi,beat:Math.round((n.t-b0)/spb*G)/G,dur:Math.max(1/G,Math.round(n.d/spb*G)/G),v:Math.round(n.a*100)/100})).filter(n=>n.beat>=0)};}
+  return {b0,recNotes:notes.map(n=>({midi:n.midi,beat:Math.round((n.t-b0)/spb*G)/G,dur:Math.max(1/G,Math.round(n.d/spb*G)/G),v:Math.round(n.a*100)/100,...(n.s!=null&&n.f!=null?{s:n.s,f:n.f}:{})})).filter(n=>n.beat>=0)};} /* v1.160: Guitab's own string/fret ride along (s = 0 low E … 5 high e); the app uses them when they fit the tuning, else assignStrings */
 let LAST=null;
 function retimeEvents(f,target){const old=LAST.def,bpm=target||Math.round(old.bpm*f*1000)/1000,spbO=60/old.bpm;let b0=old.recOffset;const T=old.recEvT;
   if(Math.abs(bpm*2-old.bpm)<0.02){const spb=60/bpm;let best=-1e9;let pick=b0;for(const c of [b0,b0+spbO]){let sc=0;for(const t of T)sc+=Math.cos(2*Math.PI*(t-c)/spb);if(sc>best){best=sc;pick=c;}}b0=pick;}
@@ -862,7 +862,7 @@ async function runLab(){
   $('go').disabled=true;R.length=0;prog(0);$('out').style.display='none';
   const t0=performance.now();
   try{
-    log('Fretline Lab (page v1.158) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
+    log('Fretline Lab (page v1.160) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
     log('device: '+navigator.userAgent.replace(/\s+/g,' ').slice(0,160));
     log('cores '+(navigator.hardwareConcurrency||'?')+' · memory '+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · WebGPU '+(('gpu' in navigator)?'present':'absent')+' · threads '+(self.crossOriginIsolated?'yes (cross-origin isolated)':'no (single thread)'));
     log('service worker: '+(navigator.serviceWorker&&navigator.serviceWorker.controller?'in charge':'not in charge')+' · reload done '+(sessionStorage.getItem('labReload')?'yes':'no'));
