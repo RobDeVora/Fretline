@@ -44,7 +44,7 @@ phone report ("📋 Copy detection report") and a test that reproduces it.
   **Note finder dropdown** (remembered): Basic Pitch (default) / Guitab (`lab/guitab/`, MIT) / **Guitab checked by
   Basic Pitch ("mix")** = keep a Guitab note if its score ≥ 0.6 or Basic Pitch has the same pitch within 60 ms /
   Both (saves two songs). Guitab and mix also save a second song "(Guitab chords)" from Guitab's chord model.
-- **Measured (F1, first 59 s, pitch + 50 ms; `tools/lab-tests/sweep_mix_rule.py`, 6 songs, cleanNotes with the v1.161 octave fix):**
+- **Measured (F1, first 59 s, pitch + 50 ms; `tools/lab-tests/sweep_mix_rule.py`, 7 songs, cleanNotes with the v1.161 octave fix):**
 
 | Song (stem) | Basic Pitch | Guitab | mix (≥ .6) |
 |---|---|---|---|
@@ -53,8 +53,9 @@ phone report ("📋 Copy detection report") and a test that reproduces it.
 | Out Of Sight, strummed (Demucs) | .378 | .525 | .499 |
 | Hotel California, 12-string (Demucs) | .358 | .371 | .379 |
 | Sweet Child O' Mine, electric (Demucs) | .266 | **.396** | .364 |
+| Stairway to Heaven, acoustic fingerstyle (Demucs) | .407 | .434 | .454 |
 | Midland synth (clean) | .858 | .902 | .902 |
-| **mean** | .479 | .521 | **.523** |
+| **mean (7 songs)** | .469 | .509 | **.514** |
 
   The mix now barely beats Guitab alone (th .5 .525, .6 .523, .8 .513): Guitab wins on electric/strummed songs, the
   Basic Pitch check only helps fingerpicked ones. A per-onset cluster rule (≥2/3/4 notes within 60 ms kept whole) did
@@ -91,6 +92,7 @@ a few hosts the owner allowed (mvsep.com, zenodo, pytorch); everything else is r
 `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` and `Claude-Session: <session URL>`.
 
 ## Recent changes (newest first)
+- 6 Dec (no app change): **Stairway to Heaven added as the fingerstyle truth.** Owner's tab .mid (f588765e), truth = track 1 'Acoustic Guitar' (first tempo 71 BPM holds for the first 135 s; the file has 26 tempo changes later), 182 notes in the first 59 s; scale 0.996, offset −0.21 s, consistent in all four 15 s windows (53–93% of tab notes hit), so it is a valid truth, unlike Croce. F1: BP .407, Guitab .434, confirm-only .474, th .6 .454, th .9 .478. Fingerpicked/acoustic songs again favour the Basic Pitch check, electric/strummed favour Guitab; th .6 stays (7-song mean .514 vs best .514). Electric = Sweet Child, fingerstyle/acoustic = Stairway, so the requested two truth files now exist.
 - v1.161 (5 Dec): **two Lab tweaks, both measured on the 6-song set.** (1) `cleanNotes` no longer drops a note just because it shares a pitch class with the loudest note in the pick (`P.oct=1`: only an identical pitch is dropped), so quiet octaves/12-string notes stay: Basic Pitch+clean mean F1 over 5 songs .511 → .522 (synth .832→.858, Out Of Sight .359→.378, Hotel California .342→.358, Tysk/Last Thing flat). `tools/lab-tests/tune_oct.py` (also showed ampRatio .6/.5 and maxPerPick 4 are not better overall). (2) mix rule threshold 0.8 → **0.6** after the electric song (Sweet Child O' Mine: Guitab .396, mix at .8 only .293, at .6 .364). New truth: Sweet Child tab .mid (guitar tracks 3, 4, 6 = lead + two rhythm guitars; scale 0.972, offset +0.9 s; 185 of Guitab's notes hit; stem = Demucs of the first 60 s). **Jim Croce – Box #10 could NOT be used:** the tab .mid does not stay aligned with the recording (best offset in four 15 s windows was +0.4, −3.2, +4.0, +5.0 s; 15–20% of tab notes hit, about the chance level), so it is a different arrangement/timing; no fingerstyle truth yet. `sweep_mix_rule.py` has the cluster variants.
 - v1.160 (5 Dec): **Guitab's own string/fret now survive into the saved song.** `quantise` used to keep only midi/beat/dur/v, so the app re-chose strings with `assignStrings` (lowest fret). Now `recNotes` carry `s` (0 = low E … 5 = high e; Guitab numbers 1 = high e … 6 = low E, converted in `transcribeGuitab`) and `f`; `eventsFromNotes` already used them when they fit the tuning. On Guitab's notes the original fingering is reproduced 100% vs 91–99% before (hc 98→100, oos 99→100, tysk 95→100, lty 91→100; tools/lab-tests/test_guitab_fingering.py). Only affects songs made with the Guitab / mix finder (not Basic Pitch notes, not already-saved songs). Prompted by an outside review of the Lab (5 Dec). Review points checked but NOT done yet: (1) the "(Guitab chords)" song builds textbook shapes from the chord NAME (`core.strumEvent`), not the voicing Guitab heard; (2) `cleanNotes` drops any note with the same pitch class as the loudest note in the pick (line ~331 `n.midi%12!==g[0].midi%12`), which deletes real octaves (12-string); (3) per-onset fusion (several notes within 60 ms on different strings = keep Guitab's cluster, don't run it through cleanNotes; single notes need Basic Pitch to agree) instead of the per-note mix rule; (4) the written tab snaps to 1/48 beat, a chart would snap to the trusted beat grid and split into chords + lead; (5) tappable chord strip with re-decode through the bigram, ghost-note delete; (6) score three numbers per song (lead F1, chord frame, string/fret) instead of one F1. SW cache fretline-v150.
 - v1.159 (5 Dec): **no app behaviour change.** Added `tools/ci/run_checks.py` + `.github/workflows/checks.yml` (the
