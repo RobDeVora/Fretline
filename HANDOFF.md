@@ -1,4 +1,4 @@
-# Fretline: status (5 Dec 2026 · web v1.161 · Android APK last rebuilt at v1.80)
+# Fretline: status (5 Dec 2026 · web v1.162 · Android APK last rebuilt at v1.80)
 
 One-page status for a new session. The full history (every version since v1.51, long research notes, the old
 "Where things stand") is in `docs/HANDOFF_ARCHIVE.md`; search it with `grep -n "v1.1xx"`. **Update this file after every
@@ -17,14 +17,14 @@ change (owner's standing rule): add one line under "Recent changes", keep everyt
 
 ## Release routine
 1. Edit. 2. Bump `APP_VERSION` in `index.html` and `CACHE` in `sw.js` together (**cache number = minor version − 10**,
-   so 1.161 ↔ `fretline-v151`; CI checks this). 3. Run `python3 tools/ci/run_checks.py` (needs playwright, Chrome,
+   so 1.162 ↔ `fretline-v152`; CI checks this). 3. Run `python3 tools/ci/run_checks.py` (needs playwright, Chrome,
    `SAMPLES=` the tonejs acoustic guitar mp3 dir; see `tools/detection-tests/README.md`). 4. Update this file.
 5. Commit with the two trailer lines, `git push origin HEAD:main`. GitHub Actions also runs the checks on every push
    (`.github/workflows/checks.yml`); a red X on a commit means one failed. 6. Owner updates via Settings › App ›
    Check for updates. Use `/* */`, not `//`, in single-line code. Never rewrite sw.js with a one-liner that reads and
    writes the same file (it once shipped empty).
 
-## Regression gate (`tools/ci/run_checks.py`, 17 checks, all pass at v1.161)
+## Regression gate (`tools/ci/run_checks.py`, 17 checks, all pass at v1.162)
 Syntax of index.html / lab/stems.html / sw.js; handoff header = APP_VERSION; cache = minor−10; fretboard sweep
 (strings A D G B e: 18/18 each, no early, no wrong pops); wrong-note sweep (flat notes: 0/18); strummed chords with
 dead strings (all hit except the one with a dead G); export dialog. Other tests in `tools/detection-tests` and
@@ -42,7 +42,7 @@ phone report ("📋 Copy detection report") and a test that reproduces it.
 - **Audio-only path (not reliable enough to replace a sheet):** Demucs 6-stem split in the browser → note finder →
   `cleanNotes`/`quantise`/`placeEvents` → beats by Beat This! (ONNX, old `findBeats` as fallback) → song saved.
   **Note finder dropdown** (remembered): Basic Pitch (default) / Guitab (`lab/guitab/`, MIT) / **Guitab checked by
-  Basic Pitch ("mix")** = keep a Guitab note if its score ≥ 0.6 or Basic Pitch has the same pitch within 60 ms /
+  Basic Pitch ("mix")** = per song: if Basic Pitch agrees with < 45% of Guitab's notes keep all Guitab notes, else keep only the notes both hear (v1.162; v1.158–161 rule was: keep a Guitab note if its score ≥ 0.6 or Basic Pitch has the same pitch within 60 ms) /
   Both (saves two songs). Guitab and mix also save a second song "(Guitab chords)" from Guitab's chord model.
 - **Measured (F1, first 59 s, pitch + 50 ms; `tools/lab-tests/sweep_mix_rule.py`, 7 songs, cleanNotes with the v1.161 octave fix):**
 
@@ -92,6 +92,7 @@ a few hosts the owner allowed (mvsep.com, zenodo, pytorch); everything else is r
 `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` and `Claude-Session: <session URL>`.
 
 ## Recent changes (newest first)
+- v1.162 (6 Dec): **mix finder chooses per song from Basic Pitch's agreement.** agree = share of Guitab's notes that Basic Pitch also has (same pitch, ±60 ms). agree < 0.45 → Basic Pitch is struggling (strums, distortion) → keep ALL Guitab notes; else keep only the notes both hear. Agreement per song: Sweet Child .32, Out Of Sight .40, Hotel California .43 (→ Guitab); Tysk .52, Stairway .62, Last Thing .67, synth .81 (→ confirm-only). 7-song mean F1 .513 → **.528** (Guitab alone .509, confirm-only .483, best-possible per song .540); same result for any cut between .40 and .50. Pick-density (share of notes in ≥3-note clusters) did NOT predict the best finder (Last Thing .78 wants confirm, Sweet Child .47 wants Guitab). Weakness: synth (agree .81) now gets confirm-only .818 instead of Guitab .902; real songs are the target. The log line says which branch ran. tools/lab-tests/density_rule.py. SW cache fretline-v152.
 - 6 Dec (no app change): **Stairway to Heaven added as the fingerstyle truth.** Owner's tab .mid (f588765e), truth = track 1 'Acoustic Guitar' (first tempo 71 BPM holds for the first 135 s; the file has 26 tempo changes later), 182 notes in the first 59 s; scale 0.996, offset −0.21 s, consistent in all four 15 s windows (53–93% of tab notes hit), so it is a valid truth, unlike Croce. F1: BP .407, Guitab .434, confirm-only .474, th .6 .454, th .9 .478. Fingerpicked/acoustic songs again favour the Basic Pitch check, electric/strummed favour Guitab; th .6 stays (7-song mean .514 vs best .514). Electric = Sweet Child, fingerstyle/acoustic = Stairway, so the requested two truth files now exist.
 - v1.161 (5 Dec): **two Lab tweaks, both measured on the 6-song set.** (1) `cleanNotes` no longer drops a note just because it shares a pitch class with the loudest note in the pick (`P.oct=1`: only an identical pitch is dropped), so quiet octaves/12-string notes stay: Basic Pitch+clean mean F1 over 5 songs .511 → .522 (synth .832→.858, Out Of Sight .359→.378, Hotel California .342→.358, Tysk/Last Thing flat). `tools/lab-tests/tune_oct.py` (also showed ampRatio .6/.5 and maxPerPick 4 are not better overall). (2) mix rule threshold 0.8 → **0.6** after the electric song (Sweet Child O' Mine: Guitab .396, mix at .8 only .293, at .6 .364). New truth: Sweet Child tab .mid (guitar tracks 3, 4, 6 = lead + two rhythm guitars; scale 0.972, offset +0.9 s; 185 of Guitab's notes hit; stem = Demucs of the first 60 s). **Jim Croce – Box #10 could NOT be used:** the tab .mid does not stay aligned with the recording (best offset in four 15 s windows was +0.4, −3.2, +4.0, +5.0 s; 15–20% of tab notes hit, about the chance level), so it is a different arrangement/timing; no fingerstyle truth yet. `sweep_mix_rule.py` has the cluster variants.
 - v1.160 (5 Dec): **Guitab's own string/fret now survive into the saved song.** `quantise` used to keep only midi/beat/dur/v, so the app re-chose strings with `assignStrings` (lowest fret). Now `recNotes` carry `s` (0 = low E … 5 = high e; Guitab numbers 1 = high e … 6 = low E, converted in `transcribeGuitab`) and `f`; `eventsFromNotes` already used them when they fit the tuning. On Guitab's notes the original fingering is reproduced 100% vs 91–99% before (hc 98→100, oos 99→100, tysk 95→100, lty 91→100; tools/lab-tests/test_guitab_fingering.py). Only affects songs made with the Guitab / mix finder (not Basic Pitch notes, not already-saved songs). Prompted by an outside review of the Lab (5 Dec). Review points checked but NOT done yet: (1) the "(Guitab chords)" song builds textbook shapes from the chord NAME (`core.strumEvent`), not the voicing Guitab heard; (2) `cleanNotes` drops any note with the same pitch class as the loudest note in the pick (line ~331 `n.midi%12!==g[0].midi%12`), which deletes real octaves (12-string); (3) per-onset fusion (several notes within 60 ms on different strings = keep Guitab's cluster, don't run it through cleanNotes; single notes need Basic Pitch to agree) instead of the per-note mix rule; (4) the written tab snaps to 1/48 beat, a chart would snap to the trusted beat grid and split into chords + lead; (5) tappable chord strip with re-decode through the bigram, ghost-note delete; (6) score three numbers per song (lead F1, chord frame, string/fret) instead of one F1. SW cache fretline-v150.

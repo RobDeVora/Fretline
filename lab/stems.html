@@ -841,9 +841,9 @@ async function makeSong(gL,gR,L,Rc,rL,rR,N,finder){finder=finder||'bp';
   if(finder==='gt'||finder==='mix'){try{bt=await findBeatsBest(m22);let ch=null;
     if(bt.beatT&&bt.beatT.length>8){try{const cm=await beatModelFile('guitab/chord_model.onnx',5e5);ch={model:cm,beats:bt.beatT,downs:bt.downT||[]};}catch(e){log('chord model unavailable: '+(e&&e.message||e));}}
     notes=await transcribeGuitab(g22,ch);
-    /* v1.161: keep a Guitab note if its score is ≥ 0.6 or Basic Pitch also hears the same pitch within 60 ms. 6-song sweep (tools/lab-tests/sweep_mix_rule.py), mean F1: BP .479, Guitab .521, ≥.8 .513, ≥.6 .523, ≥.5 .525; the electric/strummed songs (Sweet Child .396 Guitab vs .293 at ≥.8, Out Of Sight) want Guitab, fingerpicked Tysk wants the check */
-    if(finder==='mix'&&notes.length){try{let b=await transcribe(g22);b=cleanNotes(b,g22);const near=n=>b.some(x=>x.midi===n.midi&&Math.abs(x.t-n.t)<=0.06);const k=notes.filter(n=>n.a>=0.6||near(n));
-      log('mix: Guitab '+notes.length+' notes, '+k.length+' kept (sure, or Basic Pitch hears them too)');if(k.length>=8)notes=k;}catch(e){log('mix: Basic Pitch check skipped ('+(e&&e.message||e)+')');}}if(!notes.length)throw new Error('no notes');}catch(e){log('Guitab could not run ('+(e&&e.message||e)+')');if(window.__titleSuffix)throw new Error('Guitab could not run, so only the Basic Pitch song was saved');log('using Basic Pitch instead');notes=null;finder='bp';}}
+    /* v1.162: per-song choice from Basic Pitch's agreement with Guitab (share of Guitab notes BP also has within 60 ms). Under 45% BP is unreliable (Sweet Child .32, Out Of Sight .40, Hotel California .43) → all Guitab notes; otherwise only the notes both hear (Tysk .52, Stairway .62, Last Thing .67, synth .81). 7-song mean F1 .513 (old fixed ≥.6 rule) → .528; best possible per song .540; plateau for the cut anywhere 0.40–0.50 (tools/lab-tests/density_rule.py). Strum density itself did not predict it. */
+    if(finder==='mix'&&notes.length){try{let b=await transcribe(g22);b=cleanNotes(b,g22);const near=n=>b.some(x=>x.midi===n.midi&&Math.abs(x.t-n.t)<=0.06);const c=notes.filter(near),agree=c.length/notes.length;const k=agree<0.45?notes:c;
+      log('mix: Basic Pitch agrees with '+Math.round(agree*100)+'% of Guitab\'s '+notes.length+' notes → '+(agree<0.45?'it is struggling here (strums/distortion), keeping all Guitab notes':'keeping the '+c.length+' both hear'));if(k.length>=8)notes=k;}catch(e){log('mix: Basic Pitch check skipped ('+(e&&e.message||e)+')');}}if(!notes.length)throw new Error('no notes');}catch(e){log('Guitab could not run ('+(e&&e.message||e)+')');if(window.__titleSuffix)throw new Error('Guitab could not run, so only the Basic Pitch song was saved');log('using Basic Pitch instead');notes=null;finder='bp';}}
   if(!notes){notes=await transcribe(g22);if(!notes.length)throw new Error('no guitar notes were found');notes=cleanNotes(notes,g22);if(!notes.length)throw new Error('no clear guitar notes were found');}
   if(!bt)bt=await findBeatsBest(m22);let b0=quantise(notes,bt.bpm,bt.first).b0;
   log('tempo: '+bt.bpm+' BPM, bar 1 at '+b0.toFixed(2)+' s');
@@ -862,7 +862,7 @@ async function runLab(){
   $('go').disabled=true;R.length=0;prog(0);$('out').style.display='none';
   const t0=performance.now();
   try{
-    log('Fretline Lab (page v1.161) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
+    log('Fretline Lab (page v1.162) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
     log('device: '+navigator.userAgent.replace(/\s+/g,' ').slice(0,160));
     log('cores '+(navigator.hardwareConcurrency||'?')+' · memory '+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · WebGPU '+(('gpu' in navigator)?'present':'absent')+' · threads '+(self.crossOriginIsolated?'yes (cross-origin isolated)':'no (single thread)'));
     log('service worker: '+(navigator.serviceWorker&&navigator.serviceWorker.controller?'in charge':'not in charge')+' · reload done '+(sessionStorage.getItem('labReload')?'yes':'no'));
