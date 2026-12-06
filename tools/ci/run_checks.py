@@ -39,5 +39,6 @@ try:
     o=run(['python3',D+'/test_export.py']);rec('export dialog',o.returncode==0 and 'errors []' in o.stdout,o.stdout.strip().split('\n')[-1][:120])
     o=run(['python3',D+'/test_lab_worker_sw.py']);rec('Lab worker starts under the service worker (COEP)',o.returncode==0 and 'ALL OK' in o.stdout,o.stdout.strip().split('\n')[-2][:120])
     o=run(['python3',D+'/test_chord_edit.py']);rec('chord editor (change, remove, saved, heard voicing kept)',o.returncode==0 and 'ALL OK' in o.stdout,o.stdout.strip().split('\n')[-1][:120])
+    o=run(['python3',D+'/test_chord_resettle.py']);rec('chord editor re-reads neighbours (fix held, saved)',o.returncode==0 and 'ALL OK' in o.stdout,o.stdout.strip().split('\n')[-1][:120])
 finally:srv.kill()
 bad=[n for n,ok,_ in res if not ok];print('\n%d checks, %d failed'%(len(res),len(bad)));sys.exit(1 if bad else 0)

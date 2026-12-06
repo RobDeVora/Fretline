@@ -194,10 +194,43 @@ export function chordName(k) { return ROOT_NAMES[Math.floor(k / NQ)] + SUFFIX[QU
 
 // guitab.chords.suggest_chords: [[start s, end s, name]]; run({pcf, glob, n}) resolves to the model's logits [S * (C+1)]
 export async function suggestChords(notes, beats, downbeats, capo, run, bigram) {
-  if (!notes.length || beats.length < 2) return [];
+  return (await suggestChordsFull(notes, beats, downbeats, capo, run, bigram)).spans;
+}
+// v1.165 (Fretline): the same, plus the model's per-segment probabilities (top 5 classes each, x10000) so the app can re-decode
+// the neighbouring chords after the owner fixes one: P = {b: segment bounds (s), top: [[class, prob x10000, ...] per segment]}
+export async function suggestChordsFull(notes, beats, downbeats, capo, run, bigram) {
+  if (!notes.length || beats.length < 2) return { spans: [], P: null };
   const end = Math.max(...notes.map((x) => x.offset));
   const bounds = segmentBounds(beats, end);
   const f = chordFeatures(notes, bounds, beats, downbeats, capo);
   const probs = probabilities(await run(f), f.n);
-  return chordSpans(bounds, probs, f.n, progressionScores(bigram)).map(([s, e, k]) => [s, e, chordName(k)]);
+  const spans = chordSpans(bounds, probs, f.n, progressionScores(bigram)).map(([s, e, k]) => [s, e, chordName(k)]);
+  const c = N_CHORDS + 1, top = [];
+  for (let i = 0; i < f.n; i++) {
+    const idx = Array.from({ length: c }, (_, k) => k).sort((a, b) => probs[i * c + b] - probs[i * c + a] || a - b).slice(0, 5);
+    top.push(idx.flatMap((k) => [k, Math.round(probs[i * c + k] * 10000)]));
+  }
+  return { spans, P: { b: bounds.map((x) => Math.round(x * 1000) / 1000), top } };
+}
+
+// Chord class number for a name like "Am7", "C#", "Bbmaj7", "E5" (editor spellings included); -1 if unknown
+const SHARP = { "C#": "C#", "D#": "Eb", "F#": "F#", "G#": "Ab", "A#": "Bb", Db: "C#" };
+export function classOf(name) {
+  const m = /^([A-G][#b]?)(.*)$/.exec(String(name).trim().split("/")[0]);
+  if (!m) return -1;
+  const root = SHARP[m[1]] || m[1], r = ROOT_NAMES.indexOf(root);
+  const q = Object.keys(SUFFIX).find((k) => SUFFIX[k] === m[2]);
+  return r < 0 || q === undefined ? -1 : r * NQ + QUALITIES.indexOf(q);
+}
+
+// Re-run the Viterbi decoding on the saved probabilities with the owner's fixes forced:
+// fixes = [{s, e, k}] (seconds, class); returns [[start s, end s, name]] for the whole song
+export function redecode(P, fixes, bigram) {
+  const n = P.b.length - 1, c = N_CHORDS + 1, probs = new Float64Array(n * c).fill(1e-6);
+  for (let i = 0; i < n; i++) for (let j = 0; j < P.top[i].length; j += 2) probs[i * c + P.top[i][j]] = Math.max(1e-6, P.top[i][j + 1] / 10000);
+  for (const fx of fixes) for (let i = 0; i < n; i++) {
+    const mid = (P.b[i] + P.b[i + 1]) / 2;
+    if (mid >= fx.s && mid < fx.e) { probs.fill(1e-6, i * c, (i + 1) * c); probs[i * c + fx.k] = 0.999; }
+  }
+  return chordSpans(P.b, probs, n, progressionScores(bigram)).map(([s, e, k]) => [s, e, chordName(k)]);
 }
