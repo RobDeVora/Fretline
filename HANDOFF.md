@@ -1,4 +1,4 @@
-# Fretline: status (5 Dec 2026 · web v1.165 · Android APK last rebuilt at v1.80)
+# Fretline: status (5 Dec 2026 · web v1.166 · Android APK last rebuilt at v1.80)
 
 One-page status for a new session. The full history (every version since v1.51, long research notes, the old
 "Where things stand") is in `docs/HANDOFF_ARCHIVE.md`; search it with `grep -n "v1.1xx"`. **Update this file after every
@@ -17,14 +17,14 @@ change (owner's standing rule): add one line under "Recent changes", keep everyt
 
 ## Release routine
 1. Edit. 2. Bump `APP_VERSION` in `index.html` and `CACHE` in `sw.js` together (**cache number = minor version − 10**,
-   so 1.165 ↔ `fretline-v155`; CI checks this). 3. Run `python3 tools/ci/run_checks.py` (needs playwright, Chrome,
+   so 1.166 ↔ `fretline-v156`; CI checks this). 3. Run `python3 tools/ci/run_checks.py` (needs playwright, Chrome,
    `SAMPLES=` the tonejs acoustic guitar mp3 dir; see `tools/detection-tests/README.md`). 4. Update this file.
 5. Commit with the two trailer lines, `git push origin HEAD:main`. GitHub Actions also runs the checks on every push
    (`.github/workflows/checks.yml`); a red X on a commit means one failed. 6. Owner updates via Settings › App ›
    Check for updates. Use `/* */`, not `//`, in single-line code. Never rewrite sw.js with a one-liner that reads and
    writes the same file (it once shipped empty).
 
-## Regression gate (`tools/ci/run_checks.py`, 20 checks, all pass at v1.165)
+## Regression gate (`tools/ci/run_checks.py`, 21 checks, all pass at v1.166)
 Syntax of index.html / lab/stems.html / sw.js; handoff header = APP_VERSION; cache = minor−10; fretboard sweep
 (strings A D G B e: 18/18 each, no early, no wrong pops); wrong-note sweep (flat notes: 0/18); strummed chords with
 dead strings (all hit except the one with a dead G); export dialog; chord editor; Lab worker under the service worker. Other tests in `tools/detection-tests` and
@@ -92,6 +92,7 @@ a few hosts the owner allowed (mvsep.com, zenodo, pytorch); everything else is r
 `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` and `Claude-Session: <session URL>`.
 
 ## Recent changes (newest first)
+- **v1.166.** Bug in v1.165: the Lab computed `recChordP` but never put it on the "(Guitab chords)" song (only on the sheet song), so neighbour re-reading could not run on phone-made songs. The owner's phone report (song 3 KB, single-chord fix OK) showed it. Fixed + CI check that the field is wired. Songs made on v1.165 stay single-chord-fix only. Phone check of re-reading still pending.
 - **v1.165 (stage 3).** Guitab chords songs now save the chord model's top-5 probabilities per segment (`recChordP`, ~6 KB). After ✎ Fix chords → Apply, `chResettle` runs `redecode` (lab/guitab/chords.js: Viterbi with the fixed span forced) and re-labels neighbouring chords the model now reads differently; fixes kept in `recFixes`. Tests: `tools/lab-tests/test_redecode.py` (reproduces 18/18 and 25/25 chords; forced chord holds), `tools/detection-tests/test_chord_resettle.py` (in CI). Songs made before v1.165 have no `recChordP`, so they only get the single-chord fix. Next: stage 4 (notes), phone check of this.
 - 6 Dec (no code change): **owner phone-tested ✎ Fix chords and ♩ Tempo: both work, edits persist after closing and reopening** (so the `recRetime` worry in v1.163 did not materialise). Stages 1–2 of the editable chord strip are phone-verified. Next: stage 3 (re-decode neighbours), stage 4 (notes).
 - 6 Dec (no code change): **phone check of v1.164 passed.** Hotel California, first 60 s, Both mode, Galaxy S-series Android 17 (8 cores, single-thread page): Demucs native 59 s (0.94× real time), **Guitab ran in the worker in 24 s (494 notes, no "running it on the page" line)**, beat model 73.66 BPM (tab 73), three songs saved (Basic Pitch 292 notes, Guitab 494, "(Guitab chords)" 17 chords, 5 of 18 with the heard fingering, same 5/18 as the laptop test). The Lab is now usable end to end on the phone. Speed note: **Basic Pitch on WebGL took 250 s for these 60 s** (366 s for the whole 391 s song earlier), the slowest step by far, 10× Guitab; any mix/Both run pays it. Idea if it bothers the owner: try Basic Pitch on wasm or a smaller window, or skip it in Guitab-only mode (already the case). Still to check on the phone: ✎ Fix chords, Tempo after a chord edit, and the mix finder's log line.

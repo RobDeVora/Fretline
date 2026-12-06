@@ -871,13 +871,13 @@ async function makeSong(gL,gR,L,Rc,rL,rR,N,finder){finder=finder||'bp';
       let heard=0;for(const [s0,e0,nm] of GT_CHORDS){try{const e=core.strumEvent(nm,0,1,'D');if(e){if(heardVoicing(core,e,nm,GT_NOTES||notes,s0,e0))heard++;placed.push({t:s0,e});}}catch(x){}}
       log('chords: '+heard+' of '+GT_CHORDS.length+' use the fingering Guitab heard, the rest the standard shape');
       if(placed.length>=4){const evs=placeEvents(placed,bt.bpm,b0);const sv=window.__titleSuffix;window.__titleSuffix=' (Guitab chords)';
-        try{await saveRecSong({events:evs,recEvT:placed.map(p=>Math.round(p.t*1000)/1000),bpm:bt.bpm,recOffset:b0,capo:0,builtTuning:'std',credit:'Chords named by Guitab\'s chord model from a recording, in Fretline Lab'},gL,gR,rL,rR,null);log('chords: '+placed.length+' chord changes named by the Guitab chord model');}finally{window.__titleSuffix=sv;}}
+        try{await saveRecSong({events:evs,recEvT:placed.map(p=>Math.round(p.t*1000)/1000),bpm:bt.bpm,recOffset:b0,recChordP:GT_CHORDP||undefined,capo:0,builtTuning:'std',credit:'Chords named by Guitab\'s chord model from a recording, in Fretline Lab'},gL,gR,rL,rR,null);log('chords: '+placed.length+' chord changes named by the Guitab chord model');}finally{window.__titleSuffix=sv;}}
       else log('chords: too few found, no chords song made');}catch(e){log('chords: not saved ('+(e&&e.message||e)+')');}}}
 async function runLab(){
   $('go').disabled=true;R.length=0;prog(0);$('out').style.display='none';
   const t0=performance.now();
   try{
-    log('Fretline Lab (page v1.165) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
+    log('Fretline Lab (page v1.166) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
     log('device: '+navigator.userAgent.replace(/\s+/g,' ').slice(0,160));
     log('cores '+(navigator.hardwareConcurrency||'?')+' · memory '+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · WebGPU '+(('gpu' in navigator)?'present':'absent')+' · threads '+(self.crossOriginIsolated?'yes (cross-origin isolated)':'no (single thread)'));
     log('service worker: '+(navigator.serviceWorker&&navigator.serviceWorker.controller?'in charge':'not in charge')+' · reload done '+(sessionStorage.getItem('labReload')?'yes':'no'));
