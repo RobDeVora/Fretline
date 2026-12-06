@@ -1,4 +1,4 @@
-# Fretline: status (5 Dec 2026 · web v1.162 · Android APK last rebuilt at v1.80)
+# Fretline: status (5 Dec 2026 · web v1.163 · Android APK last rebuilt at v1.80)
 
 One-page status for a new session. The full history (every version since v1.51, long research notes, the old
 "Where things stand") is in `docs/HANDOFF_ARCHIVE.md`; search it with `grep -n "v1.1xx"`. **Update this file after every
@@ -17,17 +17,17 @@ change (owner's standing rule): add one line under "Recent changes", keep everyt
 
 ## Release routine
 1. Edit. 2. Bump `APP_VERSION` in `index.html` and `CACHE` in `sw.js` together (**cache number = minor version − 10**,
-   so 1.162 ↔ `fretline-v152`; CI checks this). 3. Run `python3 tools/ci/run_checks.py` (needs playwright, Chrome,
+   so 1.163 ↔ `fretline-v153`; CI checks this). 3. Run `python3 tools/ci/run_checks.py` (needs playwright, Chrome,
    `SAMPLES=` the tonejs acoustic guitar mp3 dir; see `tools/detection-tests/README.md`). 4. Update this file.
 5. Commit with the two trailer lines, `git push origin HEAD:main`. GitHub Actions also runs the checks on every push
    (`.github/workflows/checks.yml`); a red X on a commit means one failed. 6. Owner updates via Settings › App ›
    Check for updates. Use `/* */`, not `//`, in single-line code. Never rewrite sw.js with a one-liner that reads and
    writes the same file (it once shipped empty).
 
-## Regression gate (`tools/ci/run_checks.py`, 17 checks, all pass at v1.162)
+## Regression gate (`tools/ci/run_checks.py`, 18 checks, all pass at v1.163)
 Syntax of index.html / lab/stems.html / sw.js; handoff header = APP_VERSION; cache = minor−10; fretboard sweep
 (strings A D G B e: 18/18 each, no early, no wrong pops); wrong-note sweep (flat notes: 0/18); strummed chords with
-dead strings (all hit except the one with a dead G); export dialog. Other tests in `tools/detection-tests` and
+dead strings (all hit except the one with a dead G); export dialog; chord editor. Other tests in `tools/detection-tests` and
 `tools/lab-tests` are run by hand (replay bench `replay_run.py` is faithful, 56/64).
 
 ## How detection works (short; detail in the archive, "How note detection works now")
@@ -92,6 +92,7 @@ a few hosts the owner allowed (mvsep.com, zenodo, pytorch); everything else is r
 `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` and `Claude-Session: <session URL>`.
 
 ## Recent changes (newest first)
+- v1.163 (6 Dec): **heard voicing + chord editor (stages 1–2 of the editable chord strip).** (1) Lab "(Guitab chords)" song: each chord now uses the fingering Guitab heard in its span when it is trustworthy (≥4 strings, every note a chord tone, frets within a 4-fret reach), else the standard shape; the name stays the label. Event flag `heard:true`; `retuneEvents` keeps it while every note still fits the tuning, else falls back to the standard shape. Used for 15–60% of chords depending on the song (oos 9/14, stair 15/26, lty 11/37, tysk 10/32, hc 5/18, scom 2/9); examples are sensible (G [3,5,0,0,3,3], C [-1,-1,5,5,5,8]). A first looser version (75% of notes in the chord, ≥3 strings) produced wrong shapes, e.g. an "Am" with an F# in it, so it was tightened. tools/lab-tests/test_heard_voicing.py. (2) **✎ Fix chords** button in the player (only for My Songs recordings with ≥2 strum/chord events): lists the chords with bar.beat, tap one, pick root + type (major, minor, 7, m7, maj7, sus4, sus2, dim, power 5), Apply or Remove; the edit goes into `def.events` (and the open part's events, and `recEvT` on remove), saved with `store.set('songs')`, then the song reopens. tools/detection-tests/test_chord_edit.py (in CI). **Not done: stage 3, re-decoding the neighbouring chords through the chord model's bigram** (needs the per-beat probabilities saved with the song: `suggestChords` only returns the final list today), and stage 4 (delete notes / change a fret). Not phone-tested. `recRetime` (Tempo button) rebuilds from the note list and would drop chord edits on a chords-only song; untested. SW cache fretline-v153.
 - v1.162 (6 Dec): **mix finder chooses per song from Basic Pitch's agreement.** agree = share of Guitab's notes that Basic Pitch also has (same pitch, ±60 ms). agree < 0.45 → Basic Pitch is struggling (strums, distortion) → keep ALL Guitab notes; else keep only the notes both hear. Agreement per song: Sweet Child .32, Out Of Sight .40, Hotel California .43 (→ Guitab); Tysk .52, Stairway .62, Last Thing .67, synth .81 (→ confirm-only). 7-song mean F1 .513 → **.528** (Guitab alone .509, confirm-only .483, best-possible per song .540); same result for any cut between .40 and .50. Pick-density (share of notes in ≥3-note clusters) did NOT predict the best finder (Last Thing .78 wants confirm, Sweet Child .47 wants Guitab). Weakness: synth (agree .81) now gets confirm-only .818 instead of Guitab .902; real songs are the target. The log line says which branch ran. tools/lab-tests/density_rule.py. SW cache fretline-v152.
 - 6 Dec (no app change): **Stairway to Heaven added as the fingerstyle truth.** Owner's tab .mid (f588765e), truth = track 1 'Acoustic Guitar' (first tempo 71 BPM holds for the first 135 s; the file has 26 tempo changes later), 182 notes in the first 59 s; scale 0.996, offset −0.21 s, consistent in all four 15 s windows (53–93% of tab notes hit), so it is a valid truth, unlike Croce. F1: BP .407, Guitab .434, confirm-only .474, th .6 .454, th .9 .478. Fingerpicked/acoustic songs again favour the Basic Pitch check, electric/strummed favour Guitab; th .6 stays (7-song mean .514 vs best .514). Electric = Sweet Child, fingerstyle/acoustic = Stairway, so the requested two truth files now exist.
 - v1.161 (5 Dec): **two Lab tweaks, both measured on the 6-song set.** (1) `cleanNotes` no longer drops a note just because it shares a pitch class with the loudest note in the pick (`P.oct=1`: only an identical pitch is dropped), so quiet octaves/12-string notes stay: Basic Pitch+clean mean F1 over 5 songs .511 → .522 (synth .832→.858, Out Of Sight .359→.378, Hotel California .342→.358, Tysk/Last Thing flat). `tools/lab-tests/tune_oct.py` (also showed ampRatio .6/.5 and maxPerPick 4 are not better overall). (2) mix rule threshold 0.8 → **0.6** after the electric song (Sweet Child O' Mine: Guitab .396, mix at .8 only .293, at .6 .364). New truth: Sweet Child tab .mid (guitar tracks 3, 4, 6 = lead + two rhythm guitars; scale 0.972, offset +0.9 s; 185 of Guitab's notes hit; stem = Demucs of the first 60 s). **Jim Croce – Box #10 could NOT be used:** the tab .mid does not stay aligned with the recording (best offset in four 15 s windows was +0.4, −3.2, +4.0, +5.0 s; 15–20% of tab notes hit, about the chance level), so it is a different arrangement/timing; no fingerstyle truth yet. `sweep_mix_rule.py` has the cluster variants.

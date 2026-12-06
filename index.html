@@ -195,6 +195,7 @@ details.moreMusic{margin:0 0 10px;border:1px solid var(--line);border-radius:14p
     <button id="partBtn" title="Play another part of this song" style="padding:6px 10px;display:none;max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🎸 Part</button>
     <button id="singBtn" title="Lyrics on screen while you play" style="padding:6px 10px;display:none">🎤 Sing</button>
     <button id="tempoBtn" title="Change this recording's tempo grid" style="padding:6px 10px;display:none">♩ Tempo</button>
+    <button id="chBtn" title="Fix a chord name in this recording" style="padding:6px 10px;display:none">✎ Fix chords</button>
     <button id="bandBtn" title="Backing band: drums, bass and piano that fit what you're playing" style="padding:6px 10px">🥁 Band</button>
     <button id="loopBtn" title="Repeat a few bars: drag the highway to where you want, then tap (1, 2, 4 or 8 bars)" style="padding:6px 10px">🔁 Loop</button>
     <div class="speed"><button id="spDown">−</button><span id="spVal">100%</span><button id="spUp">+</button></div>
@@ -1474,6 +1475,7 @@ const CAT_COLOR={course:'#5ce1a6',strum:'#4dabf7',lesson:'#4cc9f0',song:'#5ce1a6
 /* v1.87: songs whose notes are real pitches (MIDI / Guitar Pro imports, recordings, library files) keep the pitches
    and get strings + frets for the guitar's current tuning; chords keep their shapes (what they sound like follows) */
 function retuneEvents(events){return events.map(e=>{
+  if(e.heard&&e.snotes&&e.snotes.length&&e.snotes.every(n=>OPEN[n.s]+n.f===n.midi))return e; /* v1.163: the fingering Guitab heard stays while it fits the tuning */
   if(e.strum&&e.label&&e.strum!=='x'){const n=strumEvent(e.label,e.t,e.d,e.strum);return {...e,snotes:n.snotes,pcs:n.pcs,shape:n.shape};}
   if(e.chord){const n=chordEvent(e.chord,e.t,e.d);return {...e,notes:n.notes,pcs:n.pcs,shape:n.shape};}
   if(!e.notes||!e.notes.length)return e;
@@ -2480,7 +2482,7 @@ function pickPart(def,then){
 function syncPartBtn(){const b=$('#partBtn');if(!b)return;const n=G.def&&G.def.parts?partChoices(G.def).length:0;b.style.display=n>1?'':'none';if(n>1){b.innerHTML='🎸<span class="lbl"> '+esc(partLabel(G.def))+'</span>';b.title='Part: '+partLabel(G.def)+' (tap to change)';}}
 function openSong(def){if(def&&def.cat==='mine'&&def.id)markPlayed(def.id);
   if(def.libFile&&!def.events){showHint('Loading '+def.title+'…',4000);loadLibEvents(def).then(()=>openSong(def)).catch(()=>showMsg('Could not load the song','<p>Fretline couldn’t load this song. Connect to the internet and try again (after the first time, it works offline).</p>'));return;}
-  G.loop=null;loopLabel();G.peeks=0;G.peekUntil=0;G.def=def;G.base=buildSong(def);G.song=G.base;syncSingBtn();syncPartBtn();
+  G.loop=null;loopLabel();G.peeks=0;G.peekUntil=0;G.def=def;G.base=buildSong(def);G.song=G.base;syncSingBtn();syncPartBtn();syncChBtn();
   {const cs=store.get('capo',{});G.origCapo=G.capo=cs[def.id]!=null?cs[def.id]:(def.capo||0);}
   setupStrum();syncCapo();syncTempoBtn();G.segs=chordSegments(G.song);G.state=new Uint8Array(G.song.events.length);peekUI();
   $('#pTitle').textContent=G.song.title;
@@ -2589,6 +2591,32 @@ function chordSegments(S){
 }
 /* v1.92: change the guitar tuning from the song screen (same as Tuner › Tuning); the song is rebuilt in it */
 function syncTuneSel(){const s=$('#tuneSel');if(!s)return;if(!s.options.length)s.innerHTML=TUNINGS.map(t=>`<option value="${t.id}">${esc(t.name.split(' (')[0])}</option>`).join('');s.value=TUNING_ID;s.classList.toggle('on',TUNING_ID!=='std');}
+/* v1.163: fix chord names in a recording's chord song. Tap a chord, pick the right root + type, Apply. Saved with the song. */
+function chEvents(){return G.def&&G.def.events?G.def.events.map((e,i)=>({e,i})).filter(x=>x.e.strum&&x.e.label):[];}
+function syncChBtn(){const b=$('#chBtn');if(b)b.style.display=(G.def&&G.def.kind==='rec'&&mySongs.some(x=>x.id===G.def.id)&&chEvents().length>1)?'':'none';}
+function chApply(i,name,remove){
+  const d=G.def,t=mySongs.find(x=>x.id===d.id)||d;
+  for(const D of new Set([d,t])){
+    const lists=[D.events];const pp=D.parts&&D.partSel!=null?D.parts[+D.partSel]:null;if(pp&&pp.events&&pp.events!==D.events)lists.push(pp.events);
+    for(const ev of lists){if(!ev||!ev[i])continue;if(remove)ev.splice(i,1);else{const e=ev[i],n=strumEvent(name,e.t,e.d,e.strum);ev[i]={...e,label:name,snotes:n.snotes,pcs:n.pcs,shape:n.shape};delete ev[i].heard;}}
+    if(remove&&D.recEvT&&D.recEvT.length>i)D.recEvT.splice(i,1);delete D._built;
+  }
+  store.set('songs',mySongs);$('#msg').classList.remove('show');openSong(d);showHint(remove?'Chord removed':'Chord changed to '+name,2500);
+}
+function chOpen(){
+  const L=chEvents();if(!L.length)return;let sel=-1;
+  const QN=[['','major'],['m','minor'],['7','7'],['m7','m7'],['maj7','maj7'],['sus4','sus4'],['sus2','sus2'],['dim','dim'],['5','power 5']];
+  const bar=e=>'bar '+(Math.floor(e.t/4)+1)+'.'+(Math.round((e.t%4)*2)/2+1);
+  showMsg('Fix a chord','<p class="small" style="margin-top:0">Tap the chord that is wrong, pick the right one, then Apply.</p><div id="chList" style="display:flex;flex-wrap:wrap;gap:6px;max-height:34vh;overflow:auto">'+L.map((x,k)=>'<button class="chPick" data-k="'+k+'" style="padding:6px 8px;font-size:13px"><span class="small" style="opacity:.7">'+bar(x.e)+'</span> '+esc(x.e.label)+'</button>').join('')+'</div><div id="chEd" style="display:none;margin-top:10px"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select id="chRoot" style="padding:6px 8px">'+NOTE_NAMES.map(n=>'<option>'+n+'</option>').join('')+'</select><select id="chQual" style="padding:6px 8px">'+QN.map(q=>'<option value="'+q[0]+'">'+q[1]+'</option>').join('')+'</select><b id="chName" style="min-width:3.5em"></b></div><div style="display:flex;gap:8px;margin-top:8px"><button id="chGo" class="primary" style="padding:6px 12px">Apply</button><button id="chDel" style="padding:6px 12px">Remove this chord</button></div></div>');
+  const nm=()=>$('#chRoot').value+$('#chQual').value;const show=()=>{$('#chName').textContent=nm();};
+  document.querySelectorAll('#msgBody .chPick').forEach(b=>b.onclick=()=>{
+    sel=+b.dataset.k;document.querySelectorAll('#msgBody .chPick').forEach(x=>x.classList.toggle('on',x===b));$('#chEd').style.display='';
+    const c=splitChord(L[sel].e.label);if(c){$('#chRoot').value=NOTE_NAMES[c.rootPc];$('#chQual').value=QI[c.q]?c.q:'';}show();});
+  $('#chRoot').onchange=show;$('#chQual').onchange=show;
+  $('#chGo').onclick=()=>{if(sel<0||!chordPCs(nm()))return;chApply(L[sel].i,nm(),false);};
+  $('#chDel').onclick=()=>{if(sel<0)return;chApply(L[sel].i,'',true);};
+}
+$('#chBtn').onclick=chOpen;
 function syncTempoBtn(){const b=$('#tempoBtn');if(b)b.style.display=(G.def&&G.def.kind==='rec'&&mySongs.some(x=>x.id===G.def.id))?'':'none';}
 $('#tempoBtn').onclick=()=>{if(G.def)openTempoEd(G.def.id);};
 function syncCapo(){syncTuneSel();const s=$('#capoSel');if(!s.options.length)s.innerHTML='<option value="0">No capo</option>'+[1,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">Capo ${n}</option>`).join('');s.value=String(G.capo||0);s.classList.toggle('on',!!G.capo);}
@@ -4680,7 +4708,7 @@ function applyRoute(r,quiet){if(!r||!r.route)return;const changed=outRoute&&r.ro
   if(changed&&!quiet)showHint((outRoute==='speaker'?'🔈':'🎧')+' Sound now on '+ROUTE_NAMES[outRoute]+(outName?' ('+outName+')':'')+' · sound delay '+(settings.soundDelay<0?'auto':settings.soundDelay+' ms'),4500);}
 (async()=>{try{const P=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NativeMic;if(!IS_APP||!P||!P.outputRoute)return;
   applyRoute(await P.outputRoute(),true);await P.addListener('route',r=>applyRoute(r));}catch(e){}})();
-const APP_VERSION='1.162';
+const APP_VERSION='1.163';
 if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol!=='file:'){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('#btnInstall').style.display='';});
