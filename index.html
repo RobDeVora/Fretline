@@ -2599,7 +2599,7 @@ function chApply(i,name,remove){
   for(const D of new Set([d,t])){
     const lists=[D.events];const pp=D.parts&&D.partSel!=null?D.parts[+D.partSel]:null;if(pp&&pp.events&&pp.events!==D.events)lists.push(pp.events);
     for(const ev of lists){if(!ev||!ev[i])continue;if(remove)ev.splice(i,1);else{const e=ev[i],n=strumEvent(name,e.t,e.d,e.strum);ev[i]={...e,label:name,snotes:n.snotes,pcs:n.pcs,shape:n.shape};delete ev[i].heard;}}
-    if(remove&&D.recEvT&&D.recEvT.length>i)D.recEvT.splice(i,1);delete D._built;
+    if(remove&&D.recEvT&&D.recEvT.length>i){D.recEvT.splice(i+Math.max(0,D.recEvT.length-(D.events?D.events.length+1:0)),1);}delete D._built;
   }
   store.set('songs',mySongs);$('#msg').classList.remove('show');openSong(d);showHint(remove?'Chord removed':'Chord changed to '+name,2500);
   if(!remove)chResettle(i,name).then(n=>{if(n)showHint('Chord changed to '+name+'; '+n+' neighbouring chord'+(n>1?'s':'')+' re-read',3500);}).catch(()=>{});
@@ -2609,7 +2609,7 @@ function chApply(i,name,remove){
 async function chResettle(i,name){
   const d=G.def,t=mySongs.find(x=>x.id===d.id)||d;if(!t.recChordP||!t.recEvT||!t.events||!t.events[i])return 0;
   const m=await import('./lab/guitab/chords.js'),dsp=await (await fetch('lab/guitab/dsp.json')).json(),k=m.classOf(name);if(k<0)return 0;
-  const T=t.recEvT,fx=(t.recFixes=(t.recFixes||[]).filter(f=>Math.abs(f.s-(T[i]-0.05))>0.2));fx.push({s:T[i]-0.05,e:(T[i+1]!=null?T[i+1]:T[i]+8)-0.05,k});
+  const off=Math.max(0,t.recEvT.length-t.events.length),T=t.recEvT.slice(off),fx=(t.recFixes=(t.recFixes||[]).filter(f=>Math.abs(f.s-(T[i]-0.05))>0.2));fx.push({s:T[i]-0.05,e:(T[i+1]!=null?T[i+1]:T[i]+8)-0.05,k});
   const sp=m.redecode(t.recChordP,fx,dsp.chord_bigram);let n=0;
   for(const D of new Set([d,t])){const lists=[D.events];const pp=D.parts&&D.partSel!=null?D.parts[+D.partSel]:null;if(pp&&pp.events&&pp.events!==D.events)lists.push(pp.events);
     for(const ev of lists)ev.forEach((e,j)=>{if(j===i||!e.label||!T[j])return;const c=sp.find(x=>T[j]+0.05>=x[0]&&T[j]+0.05<x[1]);if(!c||c[2]===e.label)return;
@@ -4721,7 +4721,7 @@ function applyRoute(r,quiet){if(!r||!r.route)return;const changed=outRoute&&r.ro
   if(changed&&!quiet)showHint((outRoute==='speaker'?'🔈':'🎧')+' Sound now on '+ROUTE_NAMES[outRoute]+(outName?' ('+outName+')':'')+' · sound delay '+(settings.soundDelay<0?'auto':settings.soundDelay+' ms'),4500);}
 (async()=>{try{const P=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NativeMic;if(!IS_APP||!P||!P.outputRoute)return;
   applyRoute(await P.outputRoute(),true);await P.addListener('route',r=>applyRoute(r));}catch(e){}})();
-const APP_VERSION = '1.166';
+const APP_VERSION = '1.167';
 if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol!=='file:'){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('#btnInstall').style.display='';});
