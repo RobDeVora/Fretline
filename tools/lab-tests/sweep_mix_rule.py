@@ -11,6 +11,17 @@ for name,(truthf,tag,bpf) in sets.items():
     gt=[(n['onset'],n['offset']-n['onset'],n['pitch'],n['score']) for n in json.load(open('/tmp/gt/gt_%s.json'%tag))['noteList'] if n['onset']<60]
     r={'BP':bp,'Guitab':[x[:3] for x in gt],'confirm':[x[:3] for x in gt if near(x,bp)]}
     for th in (0.5,0.6,0.7,0.8,0.9):r['th%.1f'%th]=[x[:3] for x in gt if x[3]>=th or near(x,bp)]
+    def cluster(minc,th=0.8,tol=0.06):
+        out=[];gs=sorted(gt);i=0
+        while i<len(gs):
+            j=i
+            while j+1<len(gs) and gs[j+1][0]-gs[i][0]<=tol:j+=1
+            grp=gs[i:j+1]
+            if len(grp)>=minc:out+=[x[:3] for x in grp]
+            else:out+=[x[:3] for x in grp if x[3]>=th or near(x,bp)]
+            i=j+1
+        return out
+    for mc in (2,3,4):r['clu%d'%mc]=cluster(mc)
     rows[name]={k:score(truth,v)['F1'] for k,v in r.items()}
 keys=list(next(iter(rows.values())).keys());print('%-8s'%''+' '.join('%7s'%k for k in keys))
 for n,r in rows.items():print('%-8s'%n+' '.join('%7.3f'%r[k] for k in keys))
