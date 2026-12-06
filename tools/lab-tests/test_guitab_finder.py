@@ -28,4 +28,9 @@ with sync_playwright() as p:
   pg.set_input_files('#file','/tmp/riff100.wav');pg.select_option('#secs','30');pg.select_option('#be','wasm');pg.select_option('#nf','gt');pg.fill('#ttl','Fallback test');pg.click('#go')
   pg.wait_for_function('window.__labDone',timeout=900000);t=pg.text_content('#log')
   g='Guitab could not run' in t and 'using Basic Pitch instead' in t and 'notes: Basic Pitch' in t;ok&=g;print('fallback','OK' if g else 'FAIL')
+  # v1.164: the browser will not start the worker (phone) -> Guitab still runs, on the page
+  pg.goto(URL);pg.wait_for_timeout(2500)
+  pg.evaluate("window.Worker=class{constructor(){setTimeout(()=>this.onerror&&this.onerror({message:''}),20)}postMessage(){}terminate(){}};0")
+  r=pg.evaluate("async()=>{const y=new Float32Array(await (await fetch('http://localhost:8771/gt/run/tyskfull60.f32')).arrayBuffer());const n=await transcribeGuitab(y.slice(0,22050*20));return {n:n.length,lg:document.querySelector('#log').textContent.includes('running it on the page instead')}}")
+  g=r['n']>20 and r['lg'];ok&=g;print('no-worker fallback',r,'OK' if g else 'FAIL')
   print('errors',errs);print('ALL OK' if ok and not errs else 'PROBLEM');b.close()

@@ -1,6 +1,6 @@
 // Fretline service worker: always tries the network first so updates you
 // upload to GitHub show up on the next launch; falls back to the saved copy offline.
-const CACHE = 'fretline-v153';
+const CACHE = 'fretline-v154';
 const SHARE = 'fretline-share'; // holds a song shared from another app until the page picks it up
 const CORE = ['./', './index.html', './songdb.js', './facts.js', './tutorials.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
@@ -36,8 +36,11 @@ self.addEventListener('fetch', e => {
   // Lab pages run the AI model on several processor cores, which browsers only allow on "cross-origin isolated"
   // pages; GitHub Pages can't send those headers, so they're added here (only for /lab/, nothing else changes)
   const isLab = sameOrigin && req.mode === 'navigate' && url.pathname.includes('/lab/');
+  /* v1.164: a worker started from an isolated Lab page must itself come with the COEP header or the browser refuses to start it ("worker: could not start", Guitab on the phone) */
+  const isLabWorker = sameOrigin && (req.destination === 'worker' || req.destination === 'sharedworker') && url.pathname.includes('/lab/');
   e.respondWith(
     fetch(req, sameOrigin ? { cache: 'no-cache' } : {}).then(res => {
+      if (isLabWorker && res && res.ok) { const h = new Headers(res.headers); h.set('Cross-Origin-Embedder-Policy', 'require-corp'); return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h }); }
       if (isLab && res && res.ok) { const h = new Headers(res.headers); h.set('Cross-Origin-Opener-Policy', 'same-origin'); h.set('Cross-Origin-Embedder-Policy', 'require-corp');
         const out = new Response(res.body, { status: res.status, statusText: res.statusText, headers: h }); return out; }
       if (res && (res.ok || res.type === 'opaque')) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }

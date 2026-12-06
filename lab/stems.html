@@ -309,11 +309,16 @@ function heardVoicing(core,ev,name,notes,t0,t1){
 async function transcribeGuitab(g22,ch){
   status('Loading the Guitab model (20 MB, once)…');const model=await beatModelFile('guitab/guitab_e25.onnx',1.9e7);
   const t0=performance.now();
-  const notes=await new Promise((res,rej)=>{const w=new Worker('guitab/worker.js',{type:'module'});
-    w.onmessage=e=>{const d=e.data;if(d.type==='progress'){prog(0.7+0.2*d.frac);status('Finding the notes (Guitab)… '+Math.round(d.frac*100)+'%');}
-      else if(d.type==='done'){w.terminate();GT_CHORDS=d.chords||null;res(d.notes);}else if(d.type==='error'){w.terminate();rej(new Error(d.message));}};
-    w.onerror=e=>{w.terminate();rej(new Error('worker: '+(e.message||'could not start')));};
-    const a=g22.slice();w.postMessage({audio:a,ortBase:ORT_BASE,model,chord:ch||null,threads:self.crossOriginIsolated?Math.min(4,navigator.hardwareConcurrency||2):1},[a.buffer]);});
+  const th=self.crossOriginIsolated?Math.min(4,navigator.hardwareConcurrency||2):1;
+  const handle=(d,res,rej,end)=>{if(d.type==='progress'){prog(0.7+0.2*d.frac);status('Finding the notes (Guitab)… '+Math.round(d.frac*100)+'%');}
+    else if(d.type==='done'){end();GT_CHORDS=d.chords||null;res(d.notes);}else if(d.type==='error'){end();rej(new Error(d.message));}};
+  const inWorker=()=>new Promise((res,rej)=>{const w=new Worker('guitab/worker.js',{type:'module'});const end=()=>w.terminate();
+    w.onmessage=e=>handle(e.data,res,rej,end);
+    w.onerror=e=>{end();rej(Object.assign(new Error('worker: '+(e.message||'could not start')),{noWorker:true}));};
+    const a=g22.slice();w.postMessage({audio:a,ortBase:ORT_BASE,model,chord:ch||null,threads:th},[a.buffer]);});
+  /* v1.164: if the browser will not start the worker (it failed on the phone), run the same code on the page instead (the screen may stall for a while) */
+  const onPage=async()=>{const m=await import('./guitab/core.js');return new Promise((res,rej)=>{m.runGuitab({audio:g22.slice(),ortBase:ORT_BASE,model,chord:ch||null,threads:th},d=>handle(d,res,rej,()=>{}));});};
+  let notes;try{notes=await inWorker();}catch(e){if(!e.noWorker)throw e;log('Guitab: the browser would not start its worker ('+e.message+'); running it on the page instead');notes=await onPage();}
   log('notes: Guitab (wasm) found '+notes.length+' in '+((performance.now()-t0)/1000).toFixed(1)+' s');
   return notes.filter(n=>n.pitch>=38&&n.pitch<=90).map(n=>({midi:n.pitch,t:n.onset,d:Math.max(0.05,n.offset-n.onset),a:Math.min(1,Math.max(0.1,n.score||0.5)),s:6-n.string,f:n.fret}));} /* Guitab numbers strings 1 = high e … 6 = low E; the app uses 0 = low E */
 async function findBeatsBest(m22){
@@ -872,7 +877,7 @@ async function runLab(){
   $('go').disabled=true;R.length=0;prog(0);$('out').style.display='none';
   const t0=performance.now();
   try{
-    log('Fretline Lab (page v1.163) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
+    log('Fretline Lab (page v1.164) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
     log('device: '+navigator.userAgent.replace(/\s+/g,' ').slice(0,160));
     log('cores '+(navigator.hardwareConcurrency||'?')+' · memory '+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · WebGPU '+(('gpu' in navigator)?'present':'absent')+' · threads '+(self.crossOriginIsolated?'yes (cross-origin isolated)':'no (single thread)'));
     log('service worker: '+(navigator.serviceWorker&&navigator.serviceWorker.controller?'in charge':'not in charge')+' · reload done '+(sessionStorage.getItem('labReload')?'yes':'no'));
