@@ -41,5 +41,6 @@ try:
     o=run(['python3',D+'/test_chord_edit.py']);rec('chord editor (change, remove, saved, heard voicing kept)',o.returncode==0 and 'ALL OK' in o.stdout,o.stdout.strip().split('\n')[-1][:120])
     rec('Guitab chords song saves recChordP',open(R+'/lab/stems.html').read().count("recEvT:evs.kept")==1,'wired into the chords song')
     o=run(['python3',D+'/test_chord_resettle.py']);rec('chord editor re-reads neighbours (fix held, saved)',o.returncode==0 and 'ALL OK' in o.stdout,o.stdout.strip().split('\n')[-1][:120])
+    o=run(['python3',D+'/test_note_edit.py']);rec('note editor (move, delete, saved, kept through tempo change)',o.returncode==0 and 'ALL OK' in o.stdout,o.stdout.strip().split('\n')[-1][:120])
 finally:srv.kill()
 bad=[n for n,ok,_ in res if not ok];print('\n%d checks, %d failed'%(len(res),len(bad)));sys.exit(1 if bad else 0)
