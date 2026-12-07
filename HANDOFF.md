@@ -84,6 +84,7 @@ Truth = guitar tracks of the tab, aligned to the audio by a scale/offset grid se
 `/tmp/model/htdemucs_6s.onnx` (mirror: GitHub release `lab-model`).
 
 ## Open / ideas
+- **String/fret model survey (7 Dec, nothing built).** Our heuristic string choice, given the tab's true pitches (`score_frets.py`): Tysk lead 99%, Out Of Sight strummed rhythm 61%, 66.5% over 3,830 notes. Published symbolic models reach ~73% on real tabs vs ~62% for Guitar Pro / MuseScore (MIDI-to-Tab 2408.05024; Fretting-Transformer 2506.14223: 98% GuitarToday, 72% Leduc, 80% DadaGP). Only weights found: `mylonasc/open-fret-tab` (T5, 3.6M params, 14 MB, MIT code but training-data rights "not established", no accuracy reported, no ONNX). Estimated gain: ~+5–10 points on chord-heavy parts, none on single lines; Guitab's own strings are used when present. Not worth integrating until the licence is clear and a one-off offline test on Out Of Sight shows a real gain.
 - Phone test of the Lab's mix finder, chords song and beat model (nothing validated on the phone yet).
 - Pick the finder per song from pick density (needs more songs). Save Guitab's own string/fret choices.
 - Chord truth for Tysk is unproven (Chordify .mid not aligned to the clip).
