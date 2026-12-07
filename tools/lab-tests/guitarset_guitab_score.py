@@ -3,6 +3,8 @@ Needs /tmp/gs (GuitarSet annotation + *_mic.wav), /tmp/gs_sel.json and /tmp/gt/g
 Prints per kind (comp = accompaniment, solo = lead): note F1 (pitch + 50 ms), string accuracy of matched notes, string+fret F1,
 and whether Guitab's own score marks the wrong notes (low third vs top third)."""
 import json,sys
+PFX=sys.argv[1] if len(sys.argv)>1 else ''   # 'band_' scores the Demucs-separated band mixes against the same truth
+ONLY=set(sys.argv[2:])
 import numpy as np
 sel=json.load(open('/tmp/gs_sel.json'));rows=[];allm=[]
 def truth(jf):
@@ -13,7 +15,8 @@ def truth(jf):
         for d in a['data']:out.append((d['time'],d['duration'],int(round(d['value'])),s))
     return sorted(out)
 for tag,wav in sel:
-    try:g=json.load(open('/tmp/gt/gt_%s.json'%tag))
+    if ONLY and tag not in ONLY:continue
+    try:g=json.load(open('/tmp/gt/gt_%s%s.json'%(PFX,tag)))
     except Exception:continue
     T=truth(wav.replace('_mic.wav','.jams'));N=[(n['onset'],n['offset']-n['onset'],n['pitch'],6-n['string'],n['fret'],n['score']) for n in g['noteList']]
     used=set();pairs=[]
