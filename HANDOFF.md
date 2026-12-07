@@ -46,22 +46,32 @@ phone report ("📋 Copy detection report") and a test that reproduces it.
   Both (saves two songs). Guitab and mix also save a second song "(Guitab chords)" from Guitab's chord model.
 - **Measured (F1, first 59 s, pitch + 50 ms; `tools/lab-tests/sweep_mix_rule.py`, 7 songs, cleanNotes with the v1.161 octave fix):**
 
-| Song (stem) | Basic Pitch | Guitab | mix (≥ .6) |
-|---|---|---|---|
-| Tysk, fingerpicked lead (Demucs) | .381 | .354 | .398 |
-| Last Thing You Need (MVSep) | .635 | .579 | .595 |
-| Out Of Sight, strummed (Demucs) | .378 | .525 | .499 |
-| Hotel California, 12-string (Demucs) | .358 | .371 | .379 |
-| Sweet Child O' Mine, electric (Demucs) | .266 | **.396** | .364 |
-| Stairway to Heaven, acoustic fingerstyle (Demucs) | .407 | .434 | .454 |
-| Midland synth (clean) | .858 | .902 | .902 |
-| **mean (7 songs)** | .469 | .509 | **.514** |
+| Song (stem) | Basic Pitch | Guitab | **mix (v1.162 rule)** | BP agrees | lead-only F1 (BP / GT / mix) |
+|---|---|---|---|---|---|
+| Tysk, fingerpicked lead (Demucs) | 0.382 | 0.357 | **0.443** | 52% | 0.32 / 0.31 / 0.41 |
+| Last Thing You Need (MVSep) | 0.642 | 0.589 | **0.677** | 67% | 0.65 / 0.60 / 0.67 |
+| Out Of Sight, strummed (Demucs) | 0.378 | 0.527 | **0.527** | 40% | 0.24 / 0.30 / 0.30 |
+| Hotel California, 12-string (Demucs) | 0.359 | 0.375 | **0.375** | 43% | 0.23 / 0.24 / 0.24 |
+| Sweet Child O' Mine, electric (Demucs) | 0.266 | 0.399 | **0.399** | 32% | 0.38 / 0.43 / 0.43 |
+| Stairway to Heaven, acoustic fingerstyle (Demucs) | 0.411 | 0.438 | **0.476** | 63% | 0.38 / 0.49 / 0.47 |
+| Midland synth (clean) | 0.864 | 0.909 | **0.824** | 81% | 0.68 / 0.68 / 0.68 |
+| **mean (7 songs)** | 0.472 | 0.513 | **0.532** | | 0.41 / 0.44 / 0.46 |
 
-  The mix now barely beats Guitab alone (th .5 .525, .6 .523, .8 .513): Guitab wins on electric/strummed songs, the
-  Basic Pitch check only helps fingerpicked ones. A per-onset cluster rule (≥2/3/4 notes within 60 ms kept whole) did
-  not beat the plain rule (.520/.519/.517). Real songs sit around .35–.60; synth with an exact tab ~.90. Better stems
-  lift Guitab alone, not the mix. Chord names: Out Of Sight 0.81 at offset 0, synth 1.00; **Tysk's earlier 0.94 was
-  wrong** (best-offset artefact; 0.41 at offset 0).
+  The v1.162 rule (Basic Pitch agrees with < 45% of Guitab's notes → keep all Guitab notes, else keep only the notes
+  both hear) is the closed rule: +0.02 over Guitab alone, wins on fingerpicked songs, ties on strummed/electric.
+  Do not retune it. Numbers from `tools/lab-tests/highway_scores.py` (first 59 s; they differ from the old sweep by
+  ≤ .004 because that one cut at 60 s). Better stems lift Guitab alone, not the mix.
+- **Measurement pass (7 Dec, no rule changes):** 41% of the tab's notes are found by neither finder; only 14% by
+  Guitab alone and 5% by Basic Pitch alone (hit split GT-only / BP-only / both / neither: .14 / .05 / .39 / .41), so an
+  "add Basic Pitch notes Guitab lacks" rule can gain at most a few points of recall and was not built. Chord names
+  at offset 0: Out Of Sight .82, Tysk .44 (.60 within ±1 s), synth 1.00; no chord sheet exists for the other songs.
+  String+fret: only Out Of Sight has a tab with one channel per string: 72% of Guitab's matched notes sit on the same
+  string (n=166; Tysk has a capo/tuning offset and does not count). Hotel California, Sweet Child and Stairway tabs
+  have 2 channels per track (voices, not strings): no string truth. 74–89% of the tab's notes are chord tones of the
+  chord Guitab names; the notes left after removing them are only .22–.60 precise (mean F1 .32 against the tab's own
+  leftovers), so a "chords + lead" merge makes the highway shorter, not much more correct. Guitab notes within 60 ms
+  of a note on another string: 69–99% (tab: 20–99%); in fingerpicked songs Guitab runs notes together far more than
+  the tab does (Tysk 72% vs 20%; the app only merges ≤ 0.03 beat apart with ≥ 3 pitches, so the real merge is smaller).
 - **Decision (5 Dec, owner + review):** note-finder experiments are frozen at the mix rule. Do not keep tuning
   thresholds on five commercial songs; revisit only with a new idea or a phone report.
 

@@ -12,5 +12,5 @@ for a,e,n in r['ch'] or []:
   q=ce.parse(n)
   if q:est.append((a,e,q[0],q[1]))
 truth=ce.truth_segments(truthf)
-best=max(((ce.agree(est,truth,60,o),o) for o in np.arange(-25,25,0.1)),key=lambda x:x[0][0]+0.2*x[0][1])
-print(tag,'bpm',r['bpm'],'chords',len(est),'chord %.2f root %.2f frames %d offset %+.1f'%(best[0][0],best[0][1],best[0][2],best[1]));print([c[2] for c in (r['ch'] or [])][:30])
+z=ce.agree(est,truth,60,0.0);pm1=max((ce.agree(est,truth,60,o) for o in np.arange(-1,1.01,0.1)),key=lambda x:x[0])
+print(tag,'bpm',r['bpm'],'chords',len(est),'OFFSET 0: chord %.2f root %.2f frames %d | within +-1 s: chord %.2f root %.2f'%(z[0],z[1],z[2],pm1[0],pm1[1]));print([c[2] for c in (r['ch'] or [])][:30])
