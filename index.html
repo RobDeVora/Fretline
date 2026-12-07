@@ -2595,7 +2595,9 @@ function syncTuneSel(){const s=$('#tuneSel');if(!s)return;if(!s.options.length)s
 /* v1.163: fix chord names in a recording's chord song. Tap a chord, pick the right root + type, Apply. Saved with the song. */
 function chEvents(){return G.def&&G.def.events?G.def.events.map((e,i)=>({e,i})).filter(x=>x.e.strum&&x.e.label):[];}
 function syncChBtn(){const b=$('#chBtn');if(b)b.style.display=(G.def&&G.def.kind==='rec'&&mySongs.some(x=>x.id===G.def.id)&&chEvents().length>1)?'':'none';
-  const n=$('#nBtn');if(n)n.style.display=(G.def&&G.def.kind==='rec'&&!G.def.events&&G.def.recNotes&&G.def.recNotes.length&&mySongs.some(x=>x.id===G.def.id))?'':'none';}
+  if(b&&b.style.display===''&&!b._cnt){b._cnt=1;chConfs().then(C=>{b._cnt=0;if(!C)return;const u=C.filter(x=>x!=null&&x<CH_SURE).length;b.textContent='✎ Fix chords'+(u?' · '+u+'?':'');}).catch(()=>{b._cnt=0;});}
+  const n=$('#nBtn');if(n)n.style.display=(G.def&&G.def.kind==='rec'&&!G.def.events&&G.def.recNotes&&G.def.recNotes.length&&mySongs.some(x=>x.id===G.def.id))?'':'none';
+  if(n&&n.style.display===''){const u=/guitab/.test(G.def.recFinder||'')?G.def.recNotes.filter(x=>x.v!=null&&x.v<NOTE_SURE).length:0;n.textContent='✎ Fix notes'+(u?' · '+u+'?':'');}}
 function chApply(i,name,remove){
   const d=G.def,t=mySongs.find(x=>x.id===d.id)||d;
   for(const D of new Set([d,t])){
@@ -2618,11 +2620,22 @@ async function chResettle(i,name){
       const q=strumEvent(c[2],e.t,e.d,e.strum);ev[j]={...e,label:c[2],snotes:q.snotes,pcs:q.pcs,shape:q.shape};delete ev[j].heard;if(D===t&&ev===D.events)n++;});delete D._built;}
   if(n){store.set('songs',mySongs);openSong(d);}return n;
 }
-function chOpen(){
-  const L=chEvents();if(!L.length)return;let sel=-1;
+/* v1.169: how sure the chord model was about each chord (mean saved probability of the chosen chord over its stretch; 1 = you fixed it).
+   Measured on Out Of Sight + Tysk: chords at >= .8 were right 80% of the time, at .6-.8 58% (29 chords, so only a hint) */
+async function chConfs(){
+  const t=mySongs.find(x=>x.id===G.def.id)||G.def;if(!t.recChordP||!t.recEvT||!t.events)return null;
+  const m=await import('./lab/guitab/chords.js'),P=t.recChordP,off=Math.max(0,t.recEvT.length-t.events.length),T=t.recEvT.slice(off);
+  return t.events.map((e,i)=>{if(!e.label)return null;if((t.recFixes||[]).some(f=>Math.abs(f.s-(T[i]-0.05))<0.2))return 1;
+    const k=m.classOf(e.label),a=T[i],b=T[i+1]!=null?T[i+1]:a+4;let sum=0,c=0;
+    for(let j=0;j<P.b.length-1;j++){const mid=(P.b[j]+P.b[j+1])/2;if(mid>=a&&mid<b){c++;const x=P.top[j].indexOf(k);sum+=x>=0&&x%2===0?P.top[j][x+1]/10000:0;}}
+    return c?sum/c:null;});
+}
+var CH_SURE=0.8,NOTE_SURE=0.7;
+async function chOpen(){
+  const L=chEvents();if(!L.length)return;let sel=-1;const CF=await chConfs().catch(()=>null);const unsure=k=>CF&&CF[L[k].i]!=null&&CF[L[k].i]<CH_SURE;
   const QN=[['','major'],['m','minor'],['7','7'],['m7','m7'],['maj7','maj7'],['sus4','sus4'],['sus2','sus2'],['dim','dim'],['5','power 5']];
   const bar=e=>'bar '+(Math.floor(e.t/4)+1)+'.'+(Math.round((e.t%4)*2)/2+1);
-  showMsg('Fix a chord','<p class="small" style="margin-top:0">Tap the chord that is wrong, pick the right one, then Apply.</p><div id="chList" style="display:flex;flex-wrap:wrap;gap:6px;max-height:34vh;overflow:auto">'+L.map((x,k)=>'<button class="chPick" data-k="'+k+'" style="padding:6px 8px;font-size:13px"><span class="small" style="opacity:.7">'+bar(x.e)+'</span> '+esc(x.e.label)+'</button>').join('')+'</div><div id="chEd" style="display:none;margin-top:10px"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select id="chRoot" style="padding:6px 8px">'+NOTE_NAMES.map(n=>'<option>'+n+'</option>').join('')+'</select><select id="chQual" style="padding:6px 8px">'+QN.map(q=>'<option value="'+q[0]+'">'+q[1]+'</option>').join('')+'</select><b id="chName" style="min-width:3.5em"></b></div><div style="display:flex;gap:8px;margin-top:8px"><button id="chGo" class="primary" style="padding:6px 12px">Apply</button><button id="chDel" style="padding:6px 12px">Remove this chord</button></div></div>');
+  showMsg('Fix a chord','<p class="small" style="margin-top:0">Tap the chord that is wrong, pick the right one, then Apply.'+(CF?' A <b style="color:#f5a623">?</b> means the chord model was unsure about that one, so check those first.':'')+'</p><div id="chList" style="display:flex;flex-wrap:wrap;gap:6px;max-height:34vh;overflow:auto">'+L.map((x,k)=>'<button class="chPick" data-k="'+k+'" style="padding:6px 8px;font-size:13px'+(unsure(k)?';border:1px dashed #f5a623':'')+'"><span class="small" style="opacity:.7">'+bar(x.e)+'</span> '+esc(x.e.label)+(unsure(k)?' <b style="color:#f5a623">?</b>':'')+'</button>').join('')+'</div><div id="chEd" style="display:none;margin-top:10px"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select id="chRoot" style="padding:6px 8px">'+NOTE_NAMES.map(n=>'<option>'+n+'</option>').join('')+'</select><select id="chQual" style="padding:6px 8px">'+QN.map(q=>'<option value="'+q[0]+'">'+q[1]+'</option>').join('')+'</select><b id="chName" style="min-width:3.5em"></b></div><div style="display:flex;gap:8px;margin-top:8px"><button id="chGo" class="primary" style="padding:6px 12px">Apply</button><button id="chDel" style="padding:6px 12px">Remove this chord</button></div></div>');
   const nm=()=>$('#chRoot').value+$('#chQual').value;const show=()=>{$('#chName').textContent=nm();};
   document.querySelectorAll('#msgBody .chPick').forEach(b=>b.onclick=()=>{
     sel=+b.dataset.k;document.querySelectorAll('#msgBody .chPick').forEach(x=>x.classList.toggle('on',x===b));$('#chEd').style.display='';
@@ -2637,8 +2650,8 @@ $('#chBtn').onclick=chOpen;
 function nApply(k,op,s,f){
   const d=G.def,t=mySongs.find(x=>x.id===d.id)||d,seenN=new Set(),seenR=new Set();
   for(const D of new Set([d,t])){const N=D.recNotes;if(!N||!N[k])continue;const n=N[k],R=D.recRaw;
-    if(R&&n.r!=null&&R[n.r]&&!seenR.has(R)){seenR.add(R);if(op==='del')R[n.r].x=1;else{R[n.r].s=s;R[n.r].f=f;}}
-    if(!seenN.has(N)){seenN.add(N);if(op==='del')N.splice(k,1);else{n.s=s;n.f=f;}}
+    if(R&&n.r!=null&&R[n.r]&&!seenR.has(R)){seenR.add(R);if(op==='del')R[n.r].x=1;else{R[n.r].s=s;R[n.r].f=f;R[n.r].a=Math.max(R[n.r].a,0.95);}}
+    if(!seenN.has(N)){seenN.add(N);if(op==='del')N.splice(k,1);else{n.s=s;n.f=f;n.v=Math.max(n.v||0,0.95);}} /* a note you moved counts as checked: no ? */
     delete D._built;}
   store.set('songs',mySongs);$('#msg').classList.remove('show');openSong(d);showHint(op==='del'?'Note deleted':'Note moved to string '+(6-s)+', fret '+f,2500);
 }
@@ -2647,13 +2660,15 @@ function nOpen(){
   const barOf=n=>Math.floor((n.beat-sh)/bpb+1e-6)+1,last=Math.max(...N.map(barOf));let bar=1,sel=-1;
   const nm=m=>NOTE_NAMES[m%12]+(Math.floor(m/12)-1);
   const pos=n=>n.s!=null&&n.f!=null?'string '+(6-n.s)+' · fret '+n.f:'';
-  showMsg('Fix a note','<p class="small" style="margin-top:0">Go to the bar, tap the note that is wrong, then delete it or pick another string and fret for the same pitch.</p><div style="display:flex;gap:8px;align-items:center"><button id="nPrev" style="padding:6px 12px">‹</button><b id="nBar" style="min-width:5em;text-align:center"></b><button id="nNext" style="padding:6px 12px">›</button></div><div id="nList" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;max-height:30vh;overflow:auto"></div><div id="nEd" style="display:none;margin-top:10px"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select id="nPos" style="padding:6px 8px"></select></div><div style="display:flex;gap:8px;margin-top:8px"><button id="nGo" class="primary" style="padding:8px 14px">Move</button><button id="nDel" style="padding:8px 14px">Delete note</button></div></div>');
+  const gt=/guitab/.test(d.recFinder||''),uns=n=>gt&&n.v!=null&&n.v<NOTE_SURE; /* Guitab's own score: notes below .7 were right 31% of the time, above .88 86% (3,038 notes, 7 songs) */
+  showMsg('Fix a note','<p class="small" style="margin-top:0">Go to the bar, tap the note that is wrong, then delete it or pick another string and fret for the same pitch.'+(gt?' A <b style="color:#f5a623">?</b> means the note finder was unsure (about 1 in 3 of those is right), so check those first.':'')+'</p><div style="display:flex;gap:8px;align-items:center"><button id="nPrev" style="padding:6px 12px">‹</button><b id="nBar" style="min-width:5em;text-align:center"></b><button id="nNext" style="padding:6px 12px">›</button>'+(gt?'<button id="nUns" style="padding:6px 10px;margin-left:auto;border:1px dashed #f5a623">Next ? ›</button>':'')+'</div><div id="nList" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;max-height:30vh;overflow:auto"></div><div id="nEd" style="display:none;margin-top:10px"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select id="nPos" style="padding:6px 8px"></select></div><div style="display:flex;gap:8px;margin-top:8px"><button id="nGo" class="primary" style="padding:8px 14px">Move</button><button id="nDel" style="padding:8px 14px">Delete note</button></div></div>');
   const draw=()=>{sel=-1;$('#nEd').style.display='none';$('#nBar').textContent='Bar '+bar+' of '+last;
     const L=N.map((n,k)=>({n,k})).filter(x=>barOf(x.n)===bar).sort((a,b)=>a.n.beat-b.n.beat||b.n.midi-a.n.midi);
-    $('#nList').innerHTML=L.length?L.map(x=>'<button class="nPick" data-k="'+x.k+'" style="padding:6px 8px;font-size:13px"><span class="small" style="opacity:.7">'+(Math.round(((x.n.beat-sh)%bpb)*4)/4+1)+'</span> '+nm(x.n.midi)+(pos(x.n)?' <span class="small" style="opacity:.7">'+pos(x.n)+'</span>':'')+'</button>').join(''):'<span class="small">No notes in this bar.</span>';
+    $('#nList').innerHTML=L.length?L.map(x=>'<button class="nPick" data-k="'+x.k+'" style="padding:6px 8px;font-size:13px'+(uns(x.n)?';border:1px dashed #f5a623':'')+'"><span class="small" style="opacity:.7">'+(Math.round(((x.n.beat-sh)%bpb)*4)/4+1)+'</span> '+nm(x.n.midi)+(pos(x.n)?' <span class="small" style="opacity:.7">'+pos(x.n)+'</span>':'')+(uns(x.n)?' <b style="color:#f5a623">?</b>':'')+'</button>').join(''):'<span class="small">No notes in this bar.</span>';
     document.querySelectorAll('#nList .nPick').forEach(b=>b.onclick=()=>{sel=+b.dataset.k;document.querySelectorAll('#nList .nPick').forEach(x=>x.classList.toggle('on',x===b));const n=N[sel],o=[];
       for(let st=5;st>=0;st--){const f=n.midi-OPEN[st];if(f>=0&&f<=19)o.push('<option value="'+st+','+f+'">string '+(6-st)+' · fret '+f+'</option>');}
       $('#nPos').innerHTML=o.join('');if(n.s!=null)$('#nPos').value=n.s+','+n.f;$('#nEd').style.display='';$('#nGo').style.display=o.length?'':'none';});};
+  if($('#nUns'))$('#nUns').onclick=()=>{for(let b=bar+1;b<=last;b++)if(N.some(n=>barOf(n)===b&&uns(n))){bar=b;draw();return;}for(let b=1;b<=bar;b++)if(N.some(n=>barOf(n)===b&&uns(n))){bar=b;draw();return;}showHint('No unsure notes left',2000);};
   $('#nPrev').onclick=()=>{if(bar>1){bar--;draw();}};$('#nNext').onclick=()=>{if(bar<last){bar++;draw();}};
   $('#nGo').onclick=()=>{if(sel<0||!$('#nPos').value)return;const [st,f]=$('#nPos').value.split(',').map(Number);nApply(sel,'fix',st,f);};
   $('#nDel').onclick=()=>{if(sel<0)return;nApply(sel,'del');};
@@ -4751,7 +4766,7 @@ function applyRoute(r,quiet){if(!r||!r.route)return;const changed=outRoute&&r.ro
   if(changed&&!quiet)showHint((outRoute==='speaker'?'🔈':'🎧')+' Sound now on '+ROUTE_NAMES[outRoute]+(outName?' ('+outName+')':'')+' · sound delay '+(settings.soundDelay<0?'auto':settings.soundDelay+' ms'),4500);}
 (async()=>{try{const P=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NativeMic;if(!IS_APP||!P||!P.outputRoute)return;
   applyRoute(await P.outputRoute(),true);await P.addListener('route',r=>applyRoute(r));}catch(e){}})();
-const APP_VERSION = '1.168';
+const APP_VERSION = '1.169';
 if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol!=='file:'){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('#btnInstall').style.display='';});

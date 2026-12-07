@@ -12,6 +12,7 @@ with sync_playwright() as p:
     const x=mySongs.find(s=>s.id==='tresettle');
     const d2={...JSON.parse(JSON.stringify(d)),id:'tresettle2',recEvT:[-1,0,2,4,6]};d2.events=names.map((n,i)=>strumEvent(n,i*4,4,'D')); /* songs from before v1.167 kept the time of a step dropped before bar 1 */
     mySongs.push(d2);store.set('songs',mySongs);openSong(d2);chApply(2,'Am7');await new Promise(r=>setTimeout(r,1500));const y=mySongs.find(s=>s.id==='tresettle2');
-    return {old:y.events.map(e=>e.label),labels:x.events.map(e=>e.label),fixes:(x.recFixes||[]).length,saved:store.get('songs',[]).find(s=>s.id==='tresettle').events[2].label,cls:cl}}""")
-  print(r);ok=r['labels'][2]=='Am7' and r['fixes']==1 and r['saved']=='Am7' and r['labels'][0]=='G' and r['labels'][3]=='C' and r['old']==['G','D','Am7','C']
+    const cf=await (async()=>{G.def=mySongs.find(s=>s.id==='tresettle');return await chConfs();})();
+    return {cf:cf&&cf.map(x=>x==null?null:Math.round(x*100)/100),old:y.events.map(e=>e.label),labels:x.events.map(e=>e.label),fixes:(x.recFixes||[]).length,saved:store.get('songs',[]).find(s=>s.id==='tresettle').events[2].label,cls:cl}}""")
+  print(r);ok=r['cf'] is not None and r['cf'][2]==1 and r['cf'][0]>0.85 and r['labels'][2]=='Am7' and r['fixes']==1 and r['saved']=='Am7' and r['labels'][0]=='G' and r['labels'][3]=='C' and r['old']==['G','D','Am7','C']
   print('errors',errs);print('ALL OK' if ok and not errs else 'FAIL');b.close()
