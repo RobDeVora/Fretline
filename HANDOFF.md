@@ -1,4 +1,4 @@
-# Fretline: status (5 Dec 2026 · web v1.169 · Android APK last rebuilt at v1.80)
+# Fretline: status (5 Dec 2026 · web v1.170 · Android APK last rebuilt at v1.80)
 
 One-page status for a new session. The full history (every version since v1.51, long research notes, the old
 "Where things stand") is in `docs/HANDOFF_ARCHIVE.md`; search it with `grep -n "v1.1xx"`. **Update this file after every
@@ -17,7 +17,7 @@ change (owner's standing rule): add one line under "Recent changes", keep everyt
 
 ## Release routine
 1. Edit. 2. Bump `APP_VERSION` in `index.html` and `CACHE` in `sw.js` together (**cache number = minor version − 10**,
-   so 1.169 ↔ `fretline-v159`; CI checks this). 3. Run `python3 tools/ci/run_checks.py` (needs playwright, Chrome,
+   so 1.170 ↔ `fretline-v160`; CI checks this). 3. Run `python3 tools/ci/run_checks.py` (needs playwright, Chrome,
    `SAMPLES=` the tonejs acoustic guitar mp3 dir; see `tools/detection-tests/README.md`). 4. Update this file.
 5. Commit with the two trailer lines, `git push origin HEAD:main`. GitHub Actions also runs the checks on every push
    (`.github/workflows/checks.yml`); a red X on a commit means one failed. 6. Owner updates via Settings › App ›
@@ -105,6 +105,7 @@ a few hosts the owner allowed (mvsep.com, zenodo, pytorch); everything else is r
 `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` and `Claude-Session: <session URL>`.
 
 ## Recent changes (newest first)
+- **v1.170.** The chord model no longer names a chord over silence (it put an A over the 20 s quiet intro of the Crazy Train isolated-guitar track): chord spans with no note sounding in them are dropped (`suggestChordsFull`). Out Of Sight .82 and Tysk .44 chord scores unchanged. The owner supplied an isolated guitar track for Crazy Train (Randy Rhoads, 282 s); Guitab finds 91 notes in the first 60 s (riff starts at 21.7 s, F# minor, plausible) but there is no tab/full mix yet to score it.
 - **v1.169: unsure marks.** Fix chords and Fix notes now show a ? on the items the finders were unsure about, with a count on the button, and the notes dialog has "Next ?" to jump to the next unsure bar. Notes: Guitab's own score (stored as `v` on songs with `recFinder` containing guitab): below .70 → ?. Measured on 3,038 Guitab notes (7 songs): low third right 31%, middle 60%, top third 86%; Basic Pitch also hearing the note: 77% vs 37% without. Dropping low-score notes does NOT raise F1 (mean .513 → .517 at .5, .487 at .7), so this only marks, never deletes. Chords: mean saved probability of the chosen chord over its stretch (`chConfs`), < .8 → ?; on Out Of Sight + Tysk ≥ .8 right 80%, .6–.8 right 58% (only 29 chords: a hint, not proof). A note you move counts as checked (score set to .95). Songs made before recChordP/recFinder get no marks. Phone check pending.
 - **v1.168 (stage 4).** New "✎ Fix notes" button (note songs from the Lab, i.e. `recNotes` and no `events`): pick a bar, tap a note, delete it or move it to another string/fret for the same pitch. Edits go to `recNotes` and, through `n.r`, to `recRaw` (`x:1` = deleted, `s/f` = position) so a tempo change keeps them (`recRetime` now carries `s/f/r` and skips `x`). Lab saves `r` on each note and `s/f` in `recRaw`; songs made before v1.168 can be edited but lose the edit on a tempo change (no `r`). Test `tools/detection-tests/test_note_edit.py` (in CI). Phone check pending. Editor is a bar-by-bar list, no tapping on the fretboard yet.
 - **v1.167.** Owner's phone: Fix chords with re-reading changed the next chord wrongly. Cause (older than v1.165): the Lab dropped steps before bar 1 from `events` (placeEvents `q<0`) but kept their times in `recEvT`, so `recEvT[i]` was the time of `events[i-1]`. Now `placeEvents` returns `.kept` (times of the kept steps) and every save uses it (chords song, sheet song, parts). Older songs are handled in the app (`chResettle` drops the extra leading times). Likely also affected tempo retime on those songs by one step. Test uses a real Hotel California run (the hand-made probabilities missed it). Phone check pending.

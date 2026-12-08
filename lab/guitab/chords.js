@@ -204,7 +204,8 @@ export async function suggestChordsFull(notes, beats, downbeats, capo, run, bigr
   const bounds = segmentBounds(beats, end);
   const f = chordFeatures(notes, bounds, beats, downbeats, capo);
   const probs = probabilities(await run(f), f.n);
-  const spans = chordSpans(bounds, probs, f.n, progressionScores(bigram)).map(([s, e, k]) => [s, e, chordName(k)]);
+  // v1.170: no chord over silence (a stretch with no note sounding in it, like the quiet intro of an isolated track, is not a chord)
+  const spans = chordSpans(bounds, probs, f.n, progressionScores(bigram)).filter(([s, e]) => notes.some((x) => x.onset < e && x.offset > s)).map(([s, e, k]) => [s, e, chordName(k)]);
   const c = N_CHORDS + 1, top = [];
   for (let i = 0; i < f.n; i++) {
     const idx = Array.from({ length: c }, (_, k) => k).sort((a, b) => probs[i * c + b] - probs[i * c + a] || a - b).slice(0, 5);
