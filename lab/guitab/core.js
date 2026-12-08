@@ -17,7 +17,9 @@ export async function runGuitab(data, post) {
       const out = await session.run({ x: new ort.Tensor("float32", x, [1, win, nBins]) });
       return { tab: await out.tab.getData(), onset: await out.onset.getData() };
     }, (f) => post({ type: "progress", frac: 0.25 + 0.75 * f, text: "notes" }), win);
-    const notes = extractNotes(probs, { onset: 0.45 }); // E25's own setting
+    const notes = extractNotes(probs, data.params || { onset: 0.45 }); // E25's own setting (data.params only for the threshold sweep in tools/lab-tests)
+    // v1.171: a second, more sensitive reading (onset .25) for heavily distorted guitar, where E25 at .45 finds only about a third of the notes; the page decides
+    const notesLow = data.params ? null : extractNotes(probs, { onset: 0.25 });
     let chords = null, chordP = null;
     if (chord && chord.model && chord.beats && chord.beats.length > 1) {
       try {
@@ -29,6 +31,6 @@ export async function runGuitab(data, post) {
         chords = full.spans; chordP = full.P;
       } catch (e) { chords = null; chordP = null; }
     }
-    post({ type: "done", notes, chords, chordP });
+    post({ type: "done", notes, notesLow, chords, chordP, probs: data.dumpProbs ? probs : undefined });
   } catch (e) { post({ type: "error", message: e && e.message ? e.message : String(e) }); }
 }

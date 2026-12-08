@@ -296,7 +296,7 @@ async function nnBeats(m22){
   const bpmR=Math.round(bpm*100)/100;return {bpm:bpmR,first,spb:60/bpmR,nn:true,beats:bi.length,bars:di.length,beatT:bi.map(i=>i/50),downT:di.map(i=>i/50)};}
 /* v1.154: Guitab as a second note finder (lab/guitab/, MIT, 6M-parameter model). In its worker: CQT, model, notes with string and fret. Scored with the Lab's
    own scorer on the first 60 s: synth Midland F1 .902 vs Basic Pitch+cleanNotes .832; a real guitar stem about equal (.354 vs .384, recall .493 both). */
-let GT_CHORDS=null,GT_CHORDP=null,GT_NOTES=null;
+let GT_CHORDS=null,GT_CHORDP=null,GT_NOTES=null,GT_LOW=null;
 /* v1.163: the "(Guitab chords)" song shows the fingering Guitab heard inside each chord's span (one note per string, >=4 strings,
    frets within a 4-fret reach, every pitch a chord tone), the name stays as the label; otherwise the standard shape.
    Flagged heard:true so retuneEvents keeps it while it still fits the tuning. */
@@ -311,7 +311,7 @@ async function transcribeGuitab(g22,ch){
   const t0=performance.now();
   const th=self.crossOriginIsolated?Math.min(4,navigator.hardwareConcurrency||2):1;
   const handle=(d,res,rej,end)=>{if(d.type==='progress'){prog(0.7+0.2*d.frac);status('Finding the notes (Guitab)… '+Math.round(d.frac*100)+'%');}
-    else if(d.type==='done'){end();GT_CHORDS=d.chords||null;GT_CHORDP=d.chordP||null;res(d.notes);}else if(d.type==='error'){end();rej(new Error(d.message));}};
+    else if(d.type==='done'){end();GT_CHORDS=d.chords||null;GT_CHORDP=d.chordP||null;GT_LOW=d.notesLow||null;res(d.notes);}else if(d.type==='error'){end();rej(new Error(d.message));}};
   const inWorker=()=>new Promise((res,rej)=>{const w=new Worker('guitab/worker.js',{type:'module'});const end=()=>w.terminate();
     w.onmessage=e=>handle(e.data,res,rej,end);
     w.onerror=e=>{end();rej(Object.assign(new Error('worker: '+(e.message||'could not start')),{noWorker:true}));};
@@ -320,7 +320,9 @@ async function transcribeGuitab(g22,ch){
   const onPage=async()=>{const m=await import('./guitab/core.js');return new Promise((res,rej)=>{m.runGuitab({audio:g22.slice(),ortBase:ORT_BASE,model,chord:ch||null,threads:th},d=>handle(d,res,rej,()=>{}));});};
   let notes;try{notes=await inWorker();}catch(e){if(!e.noWorker)throw e;log('Guitab: the browser would not start its worker ('+e.message+'); running it on the page instead');notes=await onPage();}
   log('notes: Guitab (wasm) found '+notes.length+' in '+((performance.now()-t0)/1000).toFixed(1)+' s');
-  return notes.filter(n=>n.pitch>=38&&n.pitch<=90).map(n=>({midi:n.pitch,t:n.onset,d:Math.max(0.05,n.offset-n.onset),a:Math.min(1,Math.max(0.1,n.score||0.5)),s:6-n.string,f:n.fret}));} /* Guitab numbers strings 1 = high e … 6 = low E; the app uses 0 = low E */
+  const fmt=L=>L.filter(n=>n.pitch>=38&&n.pitch<=90).map(n=>({midi:n.pitch,t:n.onset,d:Math.max(0.05,n.offset-n.onset),a:Math.min(1,Math.max(0.1,n.score||0.5)),s:6-n.string,f:n.fret}));
+  if(GT_LOW)GT_LOW=fmt(GT_LOW);
+  return fmt(notes);} /* Guitab numbers strings 1 = high e … 6 = low E; the app uses 0 = low E */
 async function findBeatsBest(m22){
   try{const r=await nnBeats(m22);if(r.bpm>=50&&r.bpm<=200&&isFinite(r.first)){log('beat model: '+r.beats+' beats, '+r.bars+' bars');return r;}log('beat model gave '+r.bpm+' BPM: using the older tracker');}
   catch(e){log('beat model unavailable ('+(e&&e.message||e)+'): using the older tracker');}
@@ -851,12 +853,15 @@ async function saveRecSong(extra,gL,gR,rL,rR,notes){
 async function makeSong(gL,gR,L,Rc,rL,rR,N,finder){finder=finder||'bp';
   status('Finding the notes…');const g22=await toRate([gL,gR],22050),m22=await toRate([L,Rc],22050);
   let notes=null;
-  let bt=null;GT_CHORDS=null;GT_CHORDP=null;
+  let bt=null;GT_CHORDS=null;GT_CHORDP=null;GT_LOW=null;
   if(finder==='gt'||finder==='mix'){try{bt=await findBeatsBest(m22);let ch=null;
     if(bt.beatT&&bt.beatT.length>8){try{const cm=await beatModelFile('guitab/chord_model.onnx',5e5);ch={model:cm,beats:bt.beatT,downs:bt.downT||[]};}catch(e){log('chord model unavailable: '+(e&&e.message||e));}}
     notes=await transcribeGuitab(g22,ch);GT_NOTES=notes.slice();
     /* v1.162: per-song choice from Basic Pitch's agreement with Guitab (share of Guitab notes BP also has within 60 ms). Under 45% BP is unreliable (Sweet Child .32, Out Of Sight .40, Hotel California .43) → all Guitab notes; otherwise only the notes both hear (Tysk .52, Stairway .62, Last Thing .67, synth .81). 7-song mean F1 .513 (old fixed ≥.6 rule) → .528; best possible per song .540; plateau for the cut anywhere 0.40–0.50 (tools/lab-tests/density_rule.py). Strum density itself did not predict it. */
-    if(finder==='mix'&&notes.length){try{let b=await transcribe(g22);b=cleanNotes(b,g22);const near=n=>b.some(x=>x.midi===n.midi&&Math.abs(x.t-n.t)<=0.06);const c=notes.filter(near),agree=c.length/notes.length;const k=agree<0.45?notes:c;
+    if(finder==='mix'&&notes.length){try{let b=await transcribe(g22);const rawN=b.length;b=cleanNotes(b,g22);
+      /* v1.171: heavy distortion: Guitab (onset .45) finds under 45% as many notes as Basic Pitch (Crazy Train: 91 vs 544 raw Basic Pitch notes, ratio .17 on the full track, .34-.40 on the 60 s test; the nearest of the 7 songs is Tysk at .53, so the margin is thin). Counted on the raw Basic Pitch notes, because cleaning leaves Crazy Train only ~20. Its more sensitive reading (onset .25) lifted Crazy Train F1 .25 → .35 (= Basic Pitch) and changes nothing on songs where the rule does not fire. */
+      if(GT_LOW&&notes.length<0.45*rawN&&GT_LOW.length>notes.length){log('mix: Guitab found only '+notes.length+' notes against Basic Pitch\'s '+rawN+' (distorted guitar?) → using Guitab\'s more sensitive reading ('+GT_LOW.length+' notes)');notes=GT_LOW;GT_NOTES=notes.slice();}
+      const near=n=>b.some(x=>x.midi===n.midi&&Math.abs(x.t-n.t)<=0.06);const c=notes.filter(near),agree=c.length/notes.length;const k=agree<0.45?notes:c;
       log('mix: Basic Pitch agrees with '+Math.round(agree*100)+'% of Guitab\'s '+notes.length+' notes → '+(agree<0.45?'it is struggling here (strums/distortion), keeping all Guitab notes':'keeping the '+c.length+' both hear'));if(k.length>=8)notes=k;}catch(e){log('mix: Basic Pitch check skipped ('+(e&&e.message||e)+')');}}if(!notes.length)throw new Error('no notes');}catch(e){log('Guitab could not run ('+(e&&e.message||e)+')');if(window.__titleSuffix)throw new Error('Guitab could not run, so only the Basic Pitch song was saved');log('using Basic Pitch instead');notes=null;finder='bp';}}
   if(!notes){notes=await transcribe(g22);if(!notes.length)throw new Error('no guitar notes were found');notes=cleanNotes(notes,g22);if(!notes.length)throw new Error('no clear guitar notes were found');}
   if(!bt)bt=await findBeatsBest(m22);let b0=quantise(notes,bt.bpm,bt.first).b0;
@@ -877,7 +882,7 @@ async function runLab(){
   $('go').disabled=true;R.length=0;prog(0);$('out').style.display='none';
   const t0=performance.now();
   try{
-    log('Fretline Lab (page v1.170) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
+    log('Fretline Lab (page v1.171) · split a song · '+new Date().toISOString().slice(0,16).replace('T',' '));
     log('device: '+navigator.userAgent.replace(/\s+/g,' ').slice(0,160));
     log('cores '+(navigator.hardwareConcurrency||'?')+' · memory '+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · WebGPU '+(('gpu' in navigator)?'present':'absent')+' · threads '+(self.crossOriginIsolated?'yes (cross-origin isolated)':'no (single thread)'));
     log('service worker: '+(navigator.serviceWorker&&navigator.serviceWorker.controller?'in charge':'not in charge')+' · reload done '+(sessionStorage.getItem('labReload')?'yes':'no'));
