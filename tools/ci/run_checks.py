@@ -42,5 +42,14 @@ try:
     rec('Guitab chords song saves recChordP',open(R+'/lab/stems.html').read().count("recEvT:evs.kept")==1,'wired into the chords song')
     o=run(['python3',D+'/test_chord_resettle.py']);rec('chord editor re-reads neighbours (fix held, saved)',o.returncode==0 and 'ALL OK' in o.stdout,o.stdout.strip().split('\n')[-1][:120])
     o=run(['python3',D+'/test_note_edit.py']);rec('note editor (move, delete, saved, kept through tempo change)',o.returncode==0 and 'ALL OK' in o.stdout,o.stdout.strip().split('\n')[-1][:120])
+    # v1.172: Lab sheet upload (tab, chord sheet, tab+chords merge). Needs synthetic fixtures in /tmp (riff100_clean.wav, chordtest/, solotest/) and a second server on 8771; where they are missing the check says SKIP (counted as passed) so a fresh CI box is not blocked.
+    L=R+'/tools/lab-tests';fx=['/tmp/stemtest/riff100_clean.wav','/tmp/chordtest/chords90.wav','/tmp/chordtest/truth.json','/tmp/solotest/solo90.wav','/tmp/solotest/truth.json']
+    if all(os.path.exists(f) for f in fx):
+        srv2=subprocess.Popen(['python3','-m','http.server','8771'],cwd='/tmp',stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1.5)
+        try:
+            for nm,f,lab in (('tab sheet','sheet_tab.py','Lab tab sheet lines up with the recording'),('chord sheet','sheet_chords.py','Lab chord sheet gives the right chords and strums'),('tab + chords','sheet_merge.py','Lab tab + chord sheet merge')):
+                o=run(['python3',L+'/'+f]);rec(lab,o.returncode==0 and 'errors []' in o.stdout and 'Traceback' not in o.stderr,o.stdout.strip().split('\n')[-2][:120] if o.stdout.strip() else o.stderr[-120:])
+        finally:srv2.kill()
+    else:rec('Lab sheet upload tests (SKIP: fixtures not in /tmp)',True,'run tools/lab-tests/sheet_*.py by hand')
 finally:srv.kill()
 bad=[n for n,ok,_ in res if not ok];print('\n%d checks, %d failed'%(len(res),len(bad)));sys.exit(1 if bad else 0)
