@@ -106,6 +106,7 @@ a few hosts the owner allowed (mvsep.com, zenodo, pytorch); everything else is r
 `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` and `Claude-Session: <session URL>`.
 
 ## Recent changes (newest first)
+- 10 Dec (no code change): owner says the Crazy Train riff from v1.171 sounds right by ear (too fast to check note by note). Owner dropped the Songsterr permission-request draft; do not offer it again. Offline score for that riff is F1 .35 on the first 60 s.
 - 10 Dec (no code change): **phone check of v1.168 passed.** Fix notes makes the intended changes and leaves neighbouring notes alone. All pending phone checks (v1.167–v1.171) are now done.
 - 10 Dec (no code change): **phone check of v1.171 passed.** Crazy Train, first 30 s, 8 cores: Guitab 38 notes vs raw Basic Pitch 91 → fallback fired → 59 notes in 9 bars, saved. Side finding: `cleanNotes` leaves Basic Pitch only 2 of 91 notes on distorted guitar, so the agreement check reads 0% (harmless here, keeps all notes, but cleanNotes is too strict for distortion). Not yet scored against the tab on phone output.
 - 10 Dec (no code change): **phone check passed** for v1.167 (neighbouring chords no longer change or lose their name after Fix chords) and v1.169 (3 ? marks, dropping to 2 after adjusting one chord). Still unchecked on phone: v1.168 Fix notes, and the v1.171 distorted-guitar fallback.
